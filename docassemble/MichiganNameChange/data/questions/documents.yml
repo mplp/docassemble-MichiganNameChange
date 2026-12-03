@@ -1,0 +1,2351 @@
+---
+modules:
+  - .name_change_captions
+  - .name_change_sworn_statement
+---
+# ====================================================================
+## Main document bundles
+# ====================================================================
+---
+objects:
+  - al_user_bundle: ALDocumentBundle.using(
+      elements=[
+        petition_for_name_change_pc51,
+        petition_for_name_change_pc51c_complete,
+        order_regarding_ex_parte_request_for_nonpublication_pc161,
+        request_hearing_dismissal_pc162,
+        order_denial_request_nonpublication_pc163
+      ] + [
+        person.minor_consent_to_name_change_pc51b
+        for person in minor_consent_people
+      ] + [
+        protected_pii_mc_97a_attachment,
+        confidential_case_inventory_mc21
+      ] + [
+        person.waiver_pc561
+        for person in parent_waiver_people
+      ] + [
+        person.notice_of_hearing_pc562
+        for person in parent_waiver_people
+      ] + [
+        proof_of_service_1_pc564,
+        proof_of_service_2_pc564,
+        proof_of_service_3_pc564,
+        order_following_hearing_pc52,
+        publication_notice_of_hearing_pc50,
+        publication_notice_of_hearing_noncustodial_parent_pc50c,
+        publication_notice_of_proceeding_pc50d
+      ],
+      filename="Michigan Name Change --all forms",
+      title="All forms and instructions",
+      enabled=True
+      )
+  - al_court_bundle: ALDocumentBundle.using(
+      elements=[
+        petition_for_name_change_pc51,
+        petition_for_name_change_pc51c_complete,
+        order_regarding_ex_parte_request_for_nonpublication_pc161,
+        request_hearing_dismissal_pc162,
+        order_denial_request_nonpublication_pc163
+      ] + [
+        person.minor_consent_to_name_change_pc51b
+        for person in minor_consent_people
+      ] + [
+        protected_pii_mc_97a_attachment,
+        confidential_case_inventory_mc21
+      ] + [
+        person.waiver_pc561
+        for person in parent_waiver_people
+      ] + [
+        person.notice_of_hearing_pc562
+        for person in parent_waiver_people
+      ] + [
+        proof_of_service_1_pc564,
+        proof_of_service_2_pc564,
+        proof_of_service_3_pc564,
+        order_following_hearing_pc52,
+        publication_notice_of_hearing_pc50,
+        publication_notice_of_hearing_noncustodial_parent_pc50c,
+        publication_notice_of_proceeding_pc50d
+      ],
+      filename="Michigan Name Change --all forms",
+      title="All forms",
+      enabled=True
+      )
+---
+# ====================================================================
+## Shared document calculations
+# ====================================================================
+---
+id: calculate shared caption values
+code: |
+  # Keep each full name as one entry so the caption splits only between people.
+  current_name_strings = [
+    person.name.full(middle="full")
+    for person in people_changing_names
+  ]
+  current_names_caption = comma_and_list(current_name_strings)
+  caption_continuation_notice = "(Continued in Attachment)"
+  current_names_caption_for_form, current_names_overflow_list = split_one_line_name_caption(
+    current_name_strings, current_names_caption, 130,
+    continuation_notice=caption_continuation_notice,
+  )
+  current_names_caption_overflow = (
+    comma_and_list(current_names_overflow_list) if current_names_overflow_list else ""
+  )
+---
+id: split current names across two caption fields
+code: |
+  (
+    current_names_caption_line_one,
+    current_names_caption_line_two,
+    current_names_caption_two_line_overflow,
+  ) = split_two_line_name_caption(
+    current_names_caption, 130, 80,
+    continuation_notice=caption_continuation_notice,
+  )
+---
+id: criminal records text
+depends on:
+  - change_petitioner_name
+  - change_spouse_name
+  - change_children_names
+  - people_with_criminal_records
+  - criminal_records
+code: |
+  selected_criminal_record_subjects = people_with_criminal_records.true_values()
+  records_by_subject = {
+    subject: []
+    for subject, name_is_changing in (
+      ("petitioner", change_petitioner_name),
+      ("spouse", change_spouse_name),
+      ("minor_child", change_children_names),
+    )
+    if name_is_changing and subject in selected_criminal_record_subjects
+  }
+  if records_by_subject:
+    for record in criminal_records:
+      if record.person in records_by_subject:
+        records_by_subject[record.person].append(
+          "{} ({})".format(" ".join(record.charge.split()), record.date)
+        )
+
+  petition_petitioner_criminal_records = (
+    "; ".join(records_by_subject["petitioner"]) if "petitioner" in records_by_subject else ""
+  )
+  petition_spouse_or_child_criminal_records = "; ".join(
+    "{}: {}".format(label, "; ".join(records_by_subject[subject]))
+    for subject, label in (("spouse", "Spouse"), ("minor_child", "A minor child"))
+    if subject in records_by_subject and records_by_subject[subject]
+  )
+---
+id: new birth certificate names
+depends on:
+  - birth_certificate_option
+  - people_for_sealed_birth_certificate
+  - people_changing_names
+code: |
+  petition_birth_certificate_names = comma_and_list([
+    person.name.full(middle="full")
+    for person in people_for_sealed_birth_certificate
+    if person in people_changing_names
+  ]) if birth_certificate_option == "option_two" else ""
+---
+id: minor parent signers
+depends on:
+  - minor_parent_one.is_alive
+  - minor_parent_one.has_legal_custody
+  - minor_parent_one.agrees_to_name_change
+  - minor_parent_two.is_alive
+  - minor_parent_two.has_legal_custody
+  - minor_parent_two.agrees_to_name_change
+code: |
+  if minor_parent_one.is_alive and minor_parent_one.has_legal_custody:
+    minor_first_signing_parent = minor_parent_one
+    minor_second_signing_parent = (
+      minor_parent_two if minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change else None
+    )
+  elif minor_parent_two.is_alive and minor_parent_two.has_legal_custody:
+    minor_first_signing_parent = minor_parent_two
+    minor_second_signing_parent = (
+      minor_parent_one if minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change else None
+    )
+  else:
+    minor_first_signing_parent = minor_guardian
+    minor_second_signing_parent = None
+---
+id: parent waivers and notices
+code: |
+  parent_waiver_people = []
+
+  if petitioner_is_minor and not emancipated_minor:
+    minor_petitioner_waiver_matter_interest = "a custodial parent of {}".format(
+      users[0].name.full(middle="full")
+    )
+    minor_petitioner_waiver_nature_of_petition = "the name change of {} to {} with {} as petitioner.".format(
+      users[0].name.full(middle="full"),
+      users[0].new_name.full(middle="full"),
+      users[0].name.full(middle="full")
+    )
+
+    if parent_reference_terms == "mother_father":
+      parent_labels = ("Mother", "Father")
+    else:
+      parent_labels = ("Parent 1", "Parent 2")
+
+    for parent, label in zip((minor_parent_one, minor_parent_two), parent_labels):
+      filename_label = space_to_underscore(label.lower())
+      parent.pc561_waiver_title = f"Waiver - Custodial {label} - PC 561"
+      parent.pc561_waiver_filename = f"waiver_custodial_{filename_label}_pc561"
+      parent.pc562_notice_title = f"Notice of Hearing - {label} - PC 562"
+      parent.pc562_notice_filename = f"notice_of_hearing_{filename_label}_pc562"
+      if parent.is_alive and parent.has_legal_custody and parent.whereabouts_known:
+        parent.pc561_matter_interest = minor_petitioner_waiver_matter_interest
+        parent.pc561_nature_of_petition = minor_petitioner_waiver_nature_of_petition
+        parent.pc561_contact_address = parent.address
+        parent_waiver_people.append(parent)
+
+  elif (
+    change_children_names
+    and petitioner_relationship_to_children == "biological"
+  ):
+    # Include consent waiver for a living other parent, including a spouse or a parent with unknown whereabouts.
+    if not children_other_parent_questions_needed or children_other_parent.is_alive:
+      children_other_parent.pc561_waiver_title = "Waiver - Other Parent - PC 561"
+      children_other_parent.pc561_waiver_filename = "waiver_other_parent_pc561"
+      children_other_parent.pc562_notice_title = "Notice of Hearing - Other Parent - PC 562"
+      children_other_parent.pc562_notice_filename = "notice_of_hearing_other_parent_pc562"
+      waiver_children_current_names = comma_and_list([
+        child.name.full(middle="full")
+        for child in children
+      ])
+      children_other_parent.pc561_matter_interest = "{} of {}".format(
+        "a custodial parent" if not children_other_parent_questions_needed or children_other_parent.has_joint_legal_custody else "a non-custodial parent",
+        waiver_children_current_names
+      )
+      children_other_parent.pc561_nature_of_petition = "the name change of {} to {} with {} as petitioner.".format(
+        waiver_children_current_names,
+        comma_and_list([
+          child.new_name.full(middle="full")
+          for child in children
+        ]),
+        users[0].name.full(middle="full")
+      )
+
+      if children_other_parent_questions_needed and not other_parent.whereabouts_known:
+        children_other_parent.pc561_contact_address = None
+      elif children_other_parent_questions_needed:
+        children_other_parent.pc561_contact_address = (
+          users[0].address if other_parent.address_same_as_user else other_parent.address
+        )
+      else:
+        children_other_parent.pc561_contact_address = (
+          users[0].address if spouse_address_same_as_user else spouse.address
+        )
+      parent_waiver_people.append(children_other_parent)
+---
+id: determine whether proof of service is needed
+code: |
+  if petitioner_is_minor and not emancipated_minor:
+    proof_of_service_needed = any(
+      parent.is_alive and not parent.has_legal_custody and parent.whereabouts_known
+      for parent in (minor_parent_one, minor_parent_two)
+    )
+  else:
+    proof_of_service_needed = (
+      change_children_names
+      and petitioner_relationship_to_children == "biological"
+      and children_other_parent_questions_needed
+      and children_other_parent.is_alive
+      and children_other_parent.whereabouts_known
+      and (
+        not children_other_parent.has_joint_legal_custody
+        or children_other_parent.joins_child_name_change_request
+        or children_other_parent.agrees_to_name_change
+      )
+    )
+---
+# ====================================================================
+## Enabling logic
+# ====================================================================
+---
+id: enable correct petition for publication choice
+depends on:
+  - publication_is_ok
+code: |
+  petition_for_name_change_pc51.enabled = publication_is_ok
+  petition_for_name_change_pc51c.enabled = not publication_is_ok
+  petition_for_name_change_pc51c_complete.enabled = not publication_is_ok
+---
+id: enable proof of service documents
+code: |
+  proof_of_service_1_pc564.enabled = proof_of_service_needed
+  proof_of_service_2_pc564.enabled = proof_of_service_needed
+  proof_of_service_3_pc564.enabled = proof_of_service_needed
+---
+id: enable nonpublication order forms
+depends on:
+  - publication_is_ok
+code: |
+  order_regarding_ex_parte_request_for_nonpublication_pc161.enabled = not publication_is_ok
+  request_hearing_dismissal_pc162.enabled = not publication_is_ok
+  order_denial_request_nonpublication_pc163.enabled = not publication_is_ok
+---
+id: enable publication of notice of hearing for noncustodial parent
+depends on:
+  - publication_is_ok
+  - petitioner_is_minor
+  - emancipated_minor
+  - change_children_names
+  - petitioner_relationship_to_children
+  - children_other_parent_questions_needed
+  - minor_parent_one.is_alive
+  - minor_parent_one.has_legal_custody
+  - minor_parent_one.agrees_to_name_change
+  - minor_parent_one.whereabouts_known
+  - minor_parent_two.is_alive
+  - minor_parent_two.has_legal_custody
+  - minor_parent_two.agrees_to_name_change
+  - minor_parent_two.whereabouts_known
+  - children_other_parent.is_alive
+  - children_other_parent.has_joint_legal_custody
+  - children_other_parent.agrees_to_name_change
+  - children_other_parent.whereabouts_known
+code: |
+  # Add PC 50c only when nonpublication is requested and a noncustodial parent disagrees and cannot be located.
+  pc50c_notice_parents = []
+  if not publication_is_ok:
+    if petitioner_is_minor and not emancipated_minor:
+      pc50c_notice_parents = [
+        parent
+        for parent in (minor_parent_one, minor_parent_two)
+        if parent.is_alive
+        and not parent.has_legal_custody
+      ]
+      # A known address for either noncustodial parent rules out PC 50c.
+      if any(parent.whereabouts_known for parent in pc50c_notice_parents):
+        pc50c_notice_parents = []
+    elif (
+      change_children_names
+      and petitioner_relationship_to_children == "biological"
+      and children_other_parent_questions_needed
+      and children_other_parent.is_alive
+      and not children_other_parent.has_joint_legal_custody
+      and not children_other_parent.agrees_to_name_change
+      and not children_other_parent.whereabouts_known
+    ):
+      pc50c_notice_parents.append(children_other_parent)
+  publication_notice_of_hearing_noncustodial_parent_pc50c.enabled = bool(pc50c_notice_parents)
+---
+# Generate PC 51b for an unemancipated minor-petitioner and for each spouse or child aged 14–17 whose name is changing.
+id: identify people who need minor consent forms
+code: |
+  minor_consent_people = []
+
+  if petitioner_is_minor and not emancipated_minor:
+    minor_consent_people.append(users[0])
+  elif not petitioner_is_minor:
+    if (change_spouse_name and spouse.age_in_years() >= 14 and spouse.age_in_years() < 18):
+      minor_consent_people.append(spouse)
+    if change_children_names:
+      minor_consent_people.extend(child for child in children if (child.age_in_years() >= 14 and child.age_in_years() < 18))
+---
+# ====================================================================
+## Specific form objects, intermediate values, and attachments
+# ====================================================================
+# --------------------------------------------------------------------
+## Petition for Name Change - PC 51
+# --------------------------------------------------------------------
+---
+objects:
+  - petition_for_name_change_pc51: ALDocument.using(
+      title="Petition for Name Change - PC 51",
+      filename="petition_for_name_change_pc_51",
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: petition_for_name_change_pc51.addendum
+  docx template file: petition_for_name_change_pc51_attachment.docx
+---
+code: |
+  petition_for_name_change_pc51.overflow_fields["current_names_caption"].overflow_trigger = 130
+  petition_for_name_change_pc51.overflow_fields["children"].overflow_trigger = 2
+  petition_for_name_change_pc51.overflow_fields["children"].label = "Children Information, continued from item 11"
+  petition_for_name_change_pc51.overflow_fields["petition_petitioner_criminal_records"].overflow_trigger = 90
+  petition_for_name_change_pc51.overflow_fields["petition_petitioner_criminal_records"].label = "Petitioner's criminal records (item 8)"
+  petition_for_name_change_pc51.overflow_fields["petition_spouse_or_child_criminal_records"].overflow_trigger = 100
+  petition_for_name_change_pc51.overflow_fields["petition_spouse_or_child_criminal_records"].label = "Spouse's or children's criminal records (item 9)"
+  petition_for_name_change_pc51.overflow_fields["petition_birth_certificate_names"].overflow_trigger = 100
+  petition_for_name_change_pc51.overflow_fields["petition_birth_certificate_names"].label = "Names for the new birth certificate request (item 12)"
+  petition_for_name_change_pc51.overflow_fields.gathered = True
+---
+attachment:
+  - name: Petition for Name Change
+    filename: petition_for_name_change_pc51
+    variable name: petition_for_name_change_pc51[i]
+    pdf template file: petition_for_name_change_pc51.pdf
+    skip undefined: False
+    editable: False
+    fields:
+      - trial_court: ${ the_court.number }
+      - case_number: ${ "" }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: ${ current_names_caption_for_form }
+
+      - petitioner_block: |
+          ${ users[0].name.full(middle="full") }
+          ${ users[0].address.line_one() }
+          ${ users[0].address.line_two() }
+          ${ phone_number_formatted(users[0].phone_number) }
+      
+      - petitioners_attorney_block: 
+
+      - has_previous_case: ${ prior_family_cases.there_are_any }
+      - previous_case_court: ${ 'See "Confidential Case Inventory"' if prior_family_cases.there_are_any else "" }
+      
+      - previous_case_number:
+      - judge:
+      - previously_filed_case_remains_pending:
+      - previously_filed_case_no_longer_pending:
+
+      # People included in the name change request
+      - name_change_for: ${ True }
+      - name_change_for_married_user: ${ (change_petitioner_name and change_children_names) or change_spouse_name }
+      - name_change_for_spouse: ${ change_spouse_name }
+      - name_change_for_minor_children: ${ change_petitioner_name and change_children_names }
+      - name_change_for_adult_only: ${ change_petitioner_name and not change_spouse_name and not change_children_names and (not petitioner_is_minor or emancipated_minor) }
+      - emancipated_minor_note: ${ "(Emancipated minor)" if petitioner_is_minor and emancipated_minor else "" }
+      - name_change_for_minor_only: ${ (petitioner_is_minor and not emancipated_minor) or (change_children_names and not change_petitioner_name) }
+      - includes_request_for_minor: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
+
+      # Parent and guardian information for a minor name change
+      - first_parent_name: ${ (minor_parent_one.name.full(middle="full") + (" - Deceased" if not minor_parent_one.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else (users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" else "") }
+      - first_parent_is_deceased: ${ ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_one.is_alive }
+
+      # A participating spouse is alive and agreeing for form purposes without defining skipped parent-status answers.
+      - second_parent_name: ${ (minor_parent_two.name.full(middle="full") + (" - Deceased" if not minor_parent_two.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else ((children_other_parent.name.full(middle="full") + (" - Deceased" if children_other_parent_questions_needed and not children_other_parent.is_alive else "")) if change_children_names and petitioner_relationship_to_children == "biological" else "") }
+      - second_parent_is_deceased: ${ (((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_two.is_alive) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and not children_other_parent.is_alive) }
+      - minor_guardian_name: ${ users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "guardian" else (minor_guardian.name.full(middle="full") if petitioner_is_minor and not emancipated_minor and minor_first_signing_parent is minor_guardian else "") }
+
+      - mentally_incompetent_parent_guardian: # Not used (HotDocs and interview currently do not handle mentally incompetent parents)
+
+      # Consent for a minor name change
+      - minor_consent: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
+      - consent_parents_jointly: ${ ((petitioner_is_minor and not emancipated_minor) and minor_parent_one.is_alive and minor_parent_two.is_alive and minor_parent_one.agrees_to_name_change and minor_parent_two.agrees_to_name_change) or (change_children_names and petitioner_relationship_to_children == "biological" and (not children_other_parent_questions_needed or (children_other_parent.is_alive and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False))))) }
+      - consent_sole_surviving_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and not children_other_parent.is_alive) }
+      - consent_only_available_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.has_legal_custody and minor_parent_one.agrees_to_name_change and (not minor_parent_two.is_alive or not minor_parent_two.has_legal_custody)) or (minor_parent_two.is_alive and minor_parent_two.has_legal_custody and minor_parent_two.agrees_to_name_change and (not minor_parent_one.is_alive or not minor_parent_one.has_legal_custody)))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and (not children_other_parent.is_alive or not children_other_parent.has_joint_legal_custody)) }
+      - consent_guardian: ${ (change_children_names and petitioner_relationship_to_children == "guardian") or ((petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian) }
+
+      - consent_guardian_of_mentally_incompetent_parent: # Not used (HotDocs and interview currently do not handle mentally incompetent parents)
+
+      - reason_for_name_change: ${ "" if petitioner_is_minor and emancipated_minor else reason_for_name_change }
+
+      # Petitioner criminal records
+      - petitioner_has_criminal_record: ${ change_petitioner_name and "petitioner" in people_with_criminal_records.true_values() }
+      - petitioner_no_criminal_record: ${ change_petitioner_name and "petitioner" not in people_with_criminal_records.true_values() }
+      - petitioner_criminal_record: ${ petition_for_name_change_pc51.original_or_overflow_message("petition_petitioner_criminal_records", overflow_message="See Attachment, item 8") }
+      - petitioner_has_spouse_or_child: ${ change_spouse_name or change_children_names }
+
+      # Spouse and children criminal records
+      - spouse_or_child_no_criminal_record: >-
+          ${ (change_spouse_name or change_children_names) and not (
+            (change_spouse_name and "spouse" in people_with_criminal_records.true_values())
+            or (change_children_names and "minor_child" in people_with_criminal_records.true_values())
+          ) }
+      - spouse_or_child_has_criminal_record: >-
+          ${ (change_spouse_name and "spouse" in people_with_criminal_records.true_values())
+          or (change_children_names and "minor_child" in people_with_criminal_records.true_values()) }
+      - spouse_or_child_criminal_record: ${ petition_for_name_change_pc51.original_or_overflow_message("petition_spouse_or_child_criminal_records", overflow_message="See Attachment, item 9") }
+
+      - case_number__1:
+
+      # Exceptions to parental consent
+      - consent_from_custodial_parent: >-
+          ${ (
+            petitioner_is_minor
+            and not emancipated_minor
+            and (
+              minor_parent_one.consent_exception_applies
+              or minor_parent_two.consent_exception_applies
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.consent_exception_applies
+          ) }
+      - noncustodial_parent_failed_to_have_relationship: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+          ) }
+      - noncustodial_parent_failed_to_comply_with_support_order: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              and parent.support_failure_type == "support_order"
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+            and children_other_parent.support_failure_type == "support_order"
+          ) }
+      - noncustodial_parent_failed_to_provide_support_without_order: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              and parent.support_failure_type == "no_support_order"
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+            and children_other_parent.support_failure_type == "no_support_order"
+          ) }
+      - noncustodial_parent_has_abuse_conviction: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.abuse_conviction
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.abuse_conviction
+          ) }
+      - noncustodial_parent_has_murder_conviction: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.murder_conviction
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.murder_conviction
+          ) }
+
+      # Current and new names
+      - petitioner_old_first_name: ${ users[0].name.first if change_petitioner_name else "" }
+      - petitioner_old_middle_name: ${ users[0].name.middle if change_petitioner_name else "" }
+      - petitioner_old_last_name: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
+      - petitioner_new_first_name: ${ users[0].new_name.first if change_petitioner_name else "" }
+      - petitioner_new_middle_name: ${ users[0].new_name.middle if change_petitioner_name else "" }
+      - petitioner_new_last_name: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
+
+      - spouse_old_first_name: ${ spouse.name.first if change_spouse_name else "" }
+      - spouse_old_middle_name: ${ spouse.name.middle if change_spouse_name else "" }
+      - spouse_old_last_name: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
+      - spouse_new_first_name: ${ spouse.new_name.first if change_spouse_name else "" }
+      - spouse_new_middle_name: ${ spouse.new_name.middle if change_spouse_name else "" }
+      - spouse_new_last_name: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
+
+      - minor_child1_old_first_name: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_middle_name: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_last_name: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_first_name: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_middle_name: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_last_name: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+
+      - minor_child2_old_first_name: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_middle_name: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_last_name: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_first_name: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_middle_name: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_last_name: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+
+      # Birth certificate request
+      - wants_new_birth_certifcate: ${ bool(petition_birth_certificate_names) }
+      - new_birth_certificate_sealed_names: ${ petition_for_name_change_pc51.original_or_overflow_message("petition_birth_certificate_names", overflow_message="See Attachment, item 12") }
+
+      # Petitioner signature
+      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - petitioner_signature: |
+          % if MLH_esign and MLH_esign_supported:
+          /s/ ${ users[0].name.full(middle="full") }
+          % else:
+          ${ "" }
+          % endif
+      - petitioner_signature_esign_cite: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+      - attorney_signature: ${ "Self-represented" }
+      - case_number__2:
+
+      # Parent or guardian consent signatures
+      - first_parent_or_guardian_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if change_children_names and MLH_esign and MLH_esign_supported else "" }
+      - first_parent_or_guardian_signature: |
+          % if change_children_names and MLH_esign and MLH_esign_supported:
+          /s/ ${ users[0].name.full(middle="full") }
+          % else:
+          ${ "" }
+          % endif
+      - first_parent_signature_esign_cite: ${ MLH_esign_tag if change_children_names and MLH_esign and MLH_esign_supported else "" }
+      - first_parent_or_guardian_name: ${ users[0].name.full(middle="full") if change_children_names else (minor_first_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) else "") }
+      - first_parent_or_guardian_address_line_one: |
+          % if change_children_names:
+          ${ users[0].address.line_one() }
+          % elif petitioner_is_minor and not emancipated_minor:
+          ${ minor_first_signing_parent.address.line_one() }
+          % endif
+      - first_parent_or_guardian_address_line_two: |
+          % if change_children_names:
+          ${ users[0].address.line_two() }
+          % elif petitioner_is_minor and not emancipated_minor:
+          ${ minor_first_signing_parent.address.line_two() }
+          % endif
+      - first_parent_or_guardian_phone_number: ${ phone_number_formatted(users[0].phone_number) if change_children_names else (phone_number_formatted(minor_first_signing_parent.phone_number) if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent.phone_number else "") }
+
+      - second_parent_or_guardian_name: ${ children_other_parent.name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" and (not children_other_parent_questions_needed or (children_other_parent.is_alive and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)))) else (minor_second_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent else "") }
+      - second_parent_or_guardian_address_line_one: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed:
+          ${ users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one() }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)):
+          ${ users[0].address.line_one() if other_parent.address_same_as_user else other_parent.address.line_one() }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
+          ${ minor_second_signing_parent.address.line_one() }
+          % endif
+      - second_parent_or_guardian_address_line_two: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed:
+          ${ users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two() }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)):
+          ${ users[0].address.line_two() if other_parent.address_same_as_user else other_parent.address.line_two() }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
+          ${ minor_second_signing_parent.address.line_two() }
+          % endif
+      - second_parent_or_guardian_phone_number: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed and spouse.phone_number:
+          ${ phone_number_formatted(spouse.phone_number) }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)) and other_parent.phone_number:
+          ${ phone_number_formatted(other_parent.phone_number) }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent and minor_second_signing_parent.phone_number:
+          ${ phone_number_formatted(minor_second_signing_parent.phone_number) }
+          % endif
+
+      # Spouse consent signature
+      - consenting_spouse_name: ${ spouse.name.full(middle="full") if change_spouse_name else "" }
+      - consenting_spouse_address_line_one: ${ (users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one()) if change_spouse_name else "" }
+      - consenting_spouse_address_line_two: ${ (users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two()) if change_spouse_name else "" }
+      - consenting_spouse_phone_number: ${ spouse.phone_numbers() if change_spouse_name else "" }
+
+      # Attorney information (not used):
+      - attorney_signature__1:
+      - attorney_name:
+      - attorney_bar_number:
+      - attorney_address_line_one:
+      - attorney_address_line_two:
+      - attorney_phone_number:
+
+      # Minor consent signature (appears when petitioner is an unemancipated minor)
+      - consenting_minor1_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - consenting_minor1_signature: ${ "/s/ " + users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - minor_signature_esign_cite: ${ MLH_esign_tag if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - consenting_minor1_name: ${ users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor else "" }
+
+      - consenting_minor2_name: # Not used
+---
+# --------------------------------------------------------------------
+## Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c
+# --------------------------------------------------------------------
+---
+objects:
+  - petition_for_name_change_pc51c_complete: ALDocumentBundle.using(
+      elements=[petition_for_name_change_pc51c, pc51c_sworn_statement],
+      title="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
+      filename="petition_for_name_change_and_ex_parte_request_for_nonpublication_and_confidential_record_-_pc_51c"
+      )
+  - petition_for_name_change_pc51c: ALDocument.using(
+      title="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
+      filename="petition_for_name_change_and_ex_parte_request_for_nonpublication_and_confidential_record_-_pc_51c",
+      has_addendum=True
+      )
+  - pc51c_sworn_statement: ALDocument.using(
+      title="Sworn Statement - Continued",
+      filename="pc51c_sworn_statement_continued"
+      )
+---
+attachment:
+  variable name: petition_for_name_change_pc51c.addendum
+  docx template file: petition_for_name_change_pc51c_attachment.docx
+---
+attachment:
+  name: Sworn Statement - Continued
+  filename: pc51c_sworn_statement_continued
+  variable name: pc51c_sworn_statement[i]
+  docx template file: pc51c_sworn_statement_continued.docx
+---
+id: enable sworn statement continuation
+depends on:
+  - publication_is_ok
+  - pc51c_sworn_statement_overflow
+code: |
+  pc51c_sworn_statement.enabled = not publication_is_ok and bool(pc51c_sworn_statement_overflow)
+---
+code: |
+  petition_for_name_change_pc51c.overflow_fields["current_names_caption"].overflow_trigger = 130
+  petition_for_name_change_pc51c.overflow_fields["children"].overflow_trigger = 3
+  petition_for_name_change_pc51c.overflow_fields["children"].label = "Children Information, continued from item 11:"
+  petition_for_name_change_pc51c.overflow_fields["petition_petitioner_criminal_records"].overflow_trigger = 90
+  petition_for_name_change_pc51c.overflow_fields["petition_petitioner_criminal_records"].label = "Petitioner's criminal records (item 8)"
+  petition_for_name_change_pc51c.overflow_fields["petition_spouse_or_child_criminal_records"].overflow_trigger = 100
+  petition_for_name_change_pc51c.overflow_fields["petition_spouse_or_child_criminal_records"].label = "Spouse's or children's criminal records (item 9)"
+  petition_for_name_change_pc51c.overflow_fields["petition_birth_certificate_names"].overflow_trigger = 100
+  petition_for_name_change_pc51c.overflow_fields["petition_birth_certificate_names"].label = "Names for the new birth certificate request (item 12)"
+  petition_for_name_change_pc51c.overflow_fields["family_members_harmed_names"].overflow_trigger = 90
+  petition_for_name_change_pc51c.overflow_fields.gathered = True
+---
+id: calculate nonpublication PDF values
+only sets:
+  - publication_harms_user_value
+  - family_members_harmed_names
+  - no_publication_and_basis_of_fear_details_value
+  - pc51c_sworn_statement_overflow
+code: |
+  publication_harms_user_value = False
+  family_members_harmed_names = {}
+  no_publication_detail_parts = []
+
+  if not publication_is_ok and why_not_publish["danger"]:
+    danger_for_petitioner = (
+      change_petitioner_name and users[0] in publication_danger_people
+    )
+    publication_harms_user_value = publication_harms_user_value or danger_for_petitioner
+
+    danger_family_names = {
+      person.instanceName: person.name.full(middle="full")
+      for person in publication_danger_people
+      if person.instanceName != users[0].instanceName
+    }
+    if publication_danger_who["someone_else"]:
+      danger_family_names["danger:someone_else"] = publication_danger_someone_else_name
+    family_members_harmed_names.update(danger_family_names)
+
+    danger_parts = []
+
+    if (
+      publication_danger_reasons["stalking"]
+      or publication_danger_reasons["violence"]
+    ):
+      if (
+        publication_danger_reasons["stalking"]
+        and publication_danger_reasons["violence"]
+      ):
+        danger_type = "physical violence and stalking"
+      elif publication_danger_reasons["stalking"]:
+        danger_type = "stalking"
+      else:
+        danger_type = "physical violence"
+
+      if danger_for_petitioner and len(danger_family_names) == 1:
+        danger_subject = "Petitioner and Endangered Individual"
+        danger_subject_verb = "have"
+      elif danger_for_petitioner and len(danger_family_names) > 1:
+        danger_subject = "Petitioner and Endangered Individuals"
+        danger_subject_verb = "have"
+      elif danger_for_petitioner:
+        danger_subject = "Petitioner"
+        danger_subject_verb = "has"
+      elif len(danger_family_names) == 1:
+        danger_subject = "Endangered Individual"
+        danger_subject_verb = "has"
+      else:
+        danger_subject = "Endangered Individuals"
+        danger_subject_verb = "have"
+
+      # Keep the introduction and incidents in one section so the PDF uses consecutive lines rather than blank lines between each item.
+      incident_subject_verb = "has" if len(publication_incidents) == 1 else "have"
+      danger_incident_lines = [
+        "{} {} been the subject of {}. The following incident(s) of {} {} occurred.".format(
+          danger_subject,
+          danger_subject_verb,
+          danger_type,
+          danger_type,
+          incident_subject_verb
+        )
+      ]
+
+      # Use spaces so text is tabbed over properly.
+      for incident_index, incident in enumerate(publication_incidents):
+        incident_text = incident.details.strip().rstrip(".").rstrip()
+        incident_text = fix_punctuation(incident_text) if incident_text else "."
+        danger_incident_lines.append(
+          f"    {roman(incident_index, case='lower')}. {incident_text}"
+        )
+
+      danger_parts.append("\n".join(danger_incident_lines))
+
+      # Use the same petitioner/family wording variants as HotDocs based on who the user identified as endangered
+      if danger_for_petitioner and not danger_family_names:
+        danger_find_target = "me"
+        danger_identity_possessive = "my"
+      elif danger_for_petitioner:
+        danger_find_target = "me or my family"
+        danger_identity_possessive = "my or my family member's"
+      else:
+        danger_find_target = "my family"
+        danger_identity_possessive = "my family member's"
+
+      future_reasons = []
+
+      if publication_danger_future_risk["find_family"]:
+        future_reasons.append(
+          f"it would make it easier for the perpetrator of the past stalking or violence to find {danger_find_target}"
+        )
+
+      if publication_danger_future_risk["reveal_gender_identity"]:
+        future_reasons.append(
+          f"it would allow the perpetrator of the past stalking or violence to find out {danger_identity_possessive} gender identity"
+        )
+
+      if future_reasons:
+        danger_parts.append(
+          f"Publication would increase the danger of violence in the future because {comma_and_list(future_reasons)}."
+        )
+
+    if publication_danger_reasons["gender_identity"]:
+      if danger_gender_statement_choice == "default":
+        danger_parts.append(
+          str(danger_gender_default_text).strip()
+        )
+      else:
+        danger_parts.append(
+          fix_punctuation(danger_gender_custom_text.strip())
+        )
+
+    if publication_danger_reasons["other"]:
+      danger_parts.append(
+        fix_punctuation(
+          f"There is a risk of danger if information about this name change is published because {publication_danger_other_reason.strip()}"
+        )
+      )
+
+    no_publication_detail_parts.append(
+      "Danger or greater likelihood of physical danger:\n"
+      + "\n\n".join(danger_parts)
+    )
+
+  if not publication_is_ok and why_not_publish["discrimination"]:
+    discrimination_for_petitioner = (
+      change_petitioner_name and users[0] in discrimination_people
+    )
+    publication_harms_user_value = (
+      publication_harms_user_value or discrimination_for_petitioner
+    )
+
+    # Exclude petitioner because PC51c uses separate petitioner field
+    discrimination_family_names = {
+      person.instanceName: person.name.full(middle="full")
+      for person in discrimination_people
+      if person.instanceName != users[0].instanceName
+    }
+    if discrimination_who["someone_else"]:
+      discrimination_family_names["discrimination:someone_else"] = discrimination_someone_else_name
+    family_members_harmed_names.update(discrimination_family_names)
+
+    if discrimination_for_petitioner and len(discrimination_family_names) == 1:
+      discrimination_subject = "Petitioner and Endangered Individual"
+      discrimination_subject_verb = "have"
+      discrimination_subject_possessive = "Petitioner's and Endangered Individual's"
+    elif discrimination_for_petitioner and len(discrimination_family_names) > 1:
+      discrimination_subject = "Petitioner and Endangered Individuals"
+      discrimination_subject_verb = "have"
+      discrimination_subject_possessive = "Petitioner's and Endangered Individuals'"
+    elif discrimination_for_petitioner:
+      discrimination_subject = "Petitioner"
+      discrimination_subject_verb = "has"
+      discrimination_subject_possessive = "Petitioner's"
+    elif len(discrimination_family_names) == 1:
+      discrimination_subject = "Endangered Individual"
+      discrimination_subject_verb = "has"
+      discrimination_subject_possessive = "Endangered Individual's"
+    else:
+      discrimination_subject = "Endangered Individuals"
+      discrimination_subject_verb = "have"
+      discrimination_subject_possessive = "Endangered Individuals'"
+
+    discrimination_parts = []
+
+    if discrimination_reasons["past_person"]:
+      discrimination_parts.append(
+        (
+          f"{discrimination_subject} {discrimination_subject_verb} already experienced discrimination. "
+          f"{fix_punctuation(discrimination_history_person.strip())} "
+          "This discrimination is likely to continue or worsen if a notice is published "
+          "or the record of the proceeding is available for access."
+        )
+      )
+
+    if discrimination_reasons["past_community"]:
+      discrimination_parts.append(
+        (
+          f"There has been past discrimination against other members of {discrimination_subject_possessive} community. "
+          f"{fix_punctuation(discrimination_history_community.strip())} "
+          "If a notice is published or the record of the proceeding is available for access, "
+          f"{discrimination_subject} will be placed at risk of such discrimination."
+        )
+      )
+
+    if discrimination_reasons["gender_identity"]:
+      if discrimination_gender_statement_choice == "default":
+        discrimination_parts.append(
+          str(discrimination_gender_default_text).strip()
+        )
+      else:
+        discrimination_parts.append(
+          fix_punctuation(discrimination_gender_custom_text.strip())
+        )
+
+    if (
+      (discrimination_reasons["past_person"] or discrimination_reasons["past_community"])
+      and showifdef("discrimination_additional", False)
+    ):
+      discrimination_parts.append(
+        fix_punctuation(
+          f"Publishing information about this name change would increase the risk of discrimination because {discrimination_additional_reason.strip()}"
+        )
+      )
+
+    no_publication_detail_parts.append(
+      "Risk of unlawful discrimination or retaliation:\n"
+      + "\n\n".join(discrimination_parts)
+    )
+
+  # Merge repeat selections by person so two people with the same name aren't treated as one.
+  family_members_harmed_names = ", ".join(family_members_harmed_names.values())
+
+  # Split item 3 for PDF and sworn statement continuation.
+  (no_publication_and_basis_of_fear_details_value, pc51c_sworn_statement_overflow,) = split_pc51c_sworn_statement("\n\n".join(no_publication_detail_parts).strip())
+---
+attachment:
+  - name: Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c
+    filename: petition_for_name_change_pc51c
+    variable name: petition_for_name_change_pc51c[i]
+    pdf template file: petition_for_name_change_pc51c.pdf
+    skip undefined: False
+    editable: False
+    fields:
+      - trial_court: ${ the_court.number }
+      - case_number:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: ${ current_names_caption_for_form }
+
+      - petitioner_block: |
+          ${ users[0].name.full(middle="full") }
+          ${ users[0].address.line_one() }
+          ${ users[0].address.line_two() }
+          ${ phone_number_formatted(users[0].phone_number) }
+      
+      - petitioners_attorney_block:
+
+      # Prior family cases
+      - has_previous_case: ${ prior_family_cases.there_are_any }
+      - previous_case_court: ${ 'See "Confidential Case Inventory"' if prior_family_cases.there_are_any else "" }
+      
+      - previous_case_number:
+      - judge:
+      - previously_filed_case_remains_pending:
+      - previously_filed_case_no_longer_pending:
+
+      # People included in the name change request
+      - name_change_for: ${ True }
+      - name_change_for_married_user: ${ (change_petitioner_name and change_children_names) or change_spouse_name }
+      - name_change_for_spouse: ${ change_spouse_name }
+      - name_change_for_minor_children: ${ change_petitioner_name and change_children_names }
+      - name_change_for_adult_only: ${ change_petitioner_name and not change_spouse_name and not change_children_names and (not petitioner_is_minor or emancipated_minor) }
+      - emancipated_minor_note: ${ "(Emancipated minor)" if petitioner_is_minor and emancipated_minor else "" }
+      - name_change_for_minor_only: ${ (petitioner_is_minor and not emancipated_minor) or (change_children_names and not change_petitioner_name) }
+      - includes_request_for_minor: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
+
+      # Parent and guardian information for a minor name change.
+      - first_parent_name: ${ (minor_parent_one.name.full(middle="full") + (" - Deceased" if not minor_parent_one.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else (users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" else "") }
+      - first_parent_is_deceased: ${ ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_one.is_alive }
+
+      # A participating spouse is alive and agreeing for form purposes without defining skipped parent-status answers.
+      - second_parent_name: ${ (minor_parent_two.name.full(middle="full") + (" - Deceased" if not minor_parent_two.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else ((children_other_parent.name.full(middle="full") + (" - Deceased" if children_other_parent_questions_needed and not children_other_parent.is_alive else "")) if change_children_names and petitioner_relationship_to_children == "biological" else "") }
+      - second_parent_is_deceased: ${ (((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_two.is_alive) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and not children_other_parent.is_alive) }
+      - minor_guardian_name: ${ users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "guardian" else (minor_guardian.name.full(middle="full") if petitioner_is_minor and not emancipated_minor and minor_first_signing_parent is minor_guardian else "") }
+
+      - mentally_incompetent_parent_guardian: # Not used (LHI and interview currently do not handle mentally incompetent parents)
+
+      # Consent for a minor name change
+      - minor_consent: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
+      - consent_parents_jointly: ${ ((petitioner_is_minor and not emancipated_minor) and minor_parent_one.is_alive and minor_parent_two.is_alive and minor_parent_one.agrees_to_name_change and minor_parent_two.agrees_to_name_change) or (change_children_names and petitioner_relationship_to_children == "biological" and (not children_other_parent_questions_needed or (children_other_parent.is_alive and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False))))) }
+      - consent_sole_surviving_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and not children_other_parent.is_alive) }
+      - consent_only_available_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.has_legal_custody and minor_parent_one.agrees_to_name_change and (not minor_parent_two.is_alive or not minor_parent_two.has_legal_custody)) or (minor_parent_two.is_alive and minor_parent_two.has_legal_custody and minor_parent_two.agrees_to_name_change and (not minor_parent_one.is_alive or not minor_parent_one.has_legal_custody)))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and (not children_other_parent.is_alive or not children_other_parent.has_joint_legal_custody)) }
+      - consent_guardian: ${ (change_children_names and petitioner_relationship_to_children == "guardian") or ((petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian) }
+         
+      - consent_guardian_of_mentally_incompetent_parent: # Not used (LHI and interview currently do not handle mentally incompetent parents) 
+
+      - reason_for_name_change: ${ "" if petitioner_is_minor and emancipated_minor else reason_for_name_change }
+
+      # Petitioner criminal records
+      - petitioner_has_criminal_record: ${ change_petitioner_name and "petitioner" in people_with_criminal_records.true_values() }
+      - petitioner_no_criminal_record: ${ change_petitioner_name and "petitioner" not in people_with_criminal_records.true_values() }
+      - petitioner_criminal_record: ${ petition_for_name_change_pc51c.original_or_overflow_message("petition_petitioner_criminal_records", overflow_message="See Attachment, item 8") }
+      - petitioner_has_spouse_or_child: ${ change_spouse_name or change_children_names }
+
+      # Spouse and children criminal records
+      - spouse_or_child_no_criminal_record: >-
+          ${ (change_spouse_name or change_children_names) and not (
+            (change_spouse_name and "spouse" in people_with_criminal_records.true_values())
+            or (change_children_names and "minor_child" in people_with_criminal_records.true_values())
+          ) }
+      - spouse_or_child_has_criminal_record: >-
+          ${ (change_spouse_name and "spouse" in people_with_criminal_records.true_values())
+          or (change_children_names and "minor_child" in people_with_criminal_records.true_values()) }
+      - spouse_or_child_criminal_record: ${ petition_for_name_change_pc51c.original_or_overflow_message("petition_spouse_or_child_criminal_records", overflow_message="See Attachment, item 9") }
+
+      - case_number__1:
+
+      # Exceptions to parental consent
+      - consent_from_custodial_parent: >-
+          ${ (
+            petitioner_is_minor
+            and not emancipated_minor
+            and (
+              minor_parent_one.consent_exception_applies
+              or minor_parent_two.consent_exception_applies
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.consent_exception_applies
+          ) }
+      - noncustodial_parent_failed_to_have_relationship: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+          ) }
+      - noncustodial_parent_failed_to_comply_with_support_order: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              and parent.support_failure_type == "support_order"
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+            and children_other_parent.support_failure_type == "support_order"
+          ) }
+      - noncustodial_parent_failed_to_provide_support_without_order: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.failed_contact_two_years
+              and parent.support_failure_type == "no_support_order"
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.failed_contact_two_years
+            and children_other_parent.support_failure_type == "no_support_order"
+          ) }
+      - noncustodial_parent_has_abuse_conviction: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.abuse_conviction
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.abuse_conviction
+          ) }
+      - noncustodial_parent_has_murder_conviction: >-
+          ${ (
+            (petitioner_is_minor and not emancipated_minor)
+            and any(
+              parent.is_alive
+              and not parent.has_legal_custody
+              and not parent.agrees_to_name_change
+              and parent.murder_conviction
+              for parent in (minor_parent_one, minor_parent_two)
+            )
+          ) or (
+            change_children_names
+            and petitioner_relationship_to_children == "biological"
+            and children_other_parent_questions_needed
+            and children_other_parent.is_alive
+            and not children_other_parent.has_joint_legal_custody
+            and not children_other_parent.agrees_to_name_change
+            and children_other_parent.murder_conviction
+          ) }
+
+      # Current and new names
+      - petitioner_old_first_name: ${ users[0].name.first if change_petitioner_name else "" }
+      - petitioner_old_middle_name: ${ users[0].name.middle if change_petitioner_name else "" }
+      - petitioner_old_last_name: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
+      - petitioner_new_first_name: ${ users[0].new_name.first if change_petitioner_name else "" }
+      - petitioner_new_middle_name: ${ users[0].new_name.middle if change_petitioner_name else "" }
+      - petitioner_new_last_name: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
+      - spouse_old_first_name: ${ spouse.name.first if change_spouse_name else "" }
+      - spouse_old_middle_name: ${ spouse.name.middle if change_spouse_name else "" }
+      - spouse_old_last_name: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
+      - spouse_new_first_name: ${ spouse.new_name.first if change_spouse_name else "" }
+      - spouse_new_middle_name: ${ spouse.new_name.middle if change_spouse_name else "" }
+      - spouse_new_last_name: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
+        
+      - minor_child1_old_first_name: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_middle_name: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_last_name: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_first_name: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_middle_name: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_last_name: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+        
+      - minor_child2_old_first_name: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_middle_name: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_last_name: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_first_name: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_middle_name: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_last_name: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+        
+      - minor_child3_old_first_name: ${ children[2].name.first if change_children_names and len(children) > 2 else "" }
+      - minor_child3_old_middle_name: ${ children[2].name.middle if change_children_names and len(children) > 2 else "" }
+      - minor_child3_old_last_name: ${ (children[2].name.last + (", " + children[2].name.suffix if children[2].name.suffix else "")) if change_children_names and len(children) > 2 else "" }
+      - minor_child3_new_first_name: ${ children[2].new_name.first if change_children_names and len(children) > 2 else "" }
+      - minor_child3_new_middle_name: ${ children[2].new_name.middle if change_children_names and len(children) > 2 else "" }
+      - minor_child3_new_last_name: ${ (children[2].new_name.last + (", " + children[2].new_name.suffix if children[2].new_name.suffix else "")) if change_children_names and len(children) > 2 else "" }
+
+      # Birth certificate request
+      - wants_new_birth_certifcate: ${ bool(petition_birth_certificate_names) }
+      - new_birth_certificate_sealed_names: ${ petition_for_name_change_pc51c.original_or_overflow_message("petition_birth_certificate_names", overflow_message="See Attachment, item 12") }
+
+      # Petitioner signature
+      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - petitioner_signature: |
+          % if MLH_esign and MLH_esign_supported:
+          /s/ ${ users[0].name.full(middle="full") }
+          % else:
+          ${ "" }
+          % endif
+      - petitioner_signature_esign_cite: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+      - attorney_signature: ${ "Self-represented" }
+      - case_number__2:
+
+      # Nonpublication request and basis of fear
+      - no_publication_of_notice: ${ not publication_is_ok }
+      - publication_harms_user: ${ publication_harms_user_value }
+      - publication_harms_family_members: ${ bool(family_members_harmed_names) }
+      - family_members_harmed_by_publication: ${ petition_for_name_change_pc51c.original_or_overflow_message("family_members_harmed_names", overflow_message="See 1 in Attachment") }
+      - publication_has_physical_danger: ${ not publication_is_ok and why_not_publish["danger"] }
+      - publication_has_discrimination_or_retaliation: ${ not publication_is_ok and why_not_publish["discrimination"] }
+      - no_publication_basis_of_fear: ${ not publication_is_ok }
+      - no_publication_basis_of_fear_user: ${ publication_harms_user_value }
+      - no_publication_basis_of_fear_family_members: ${ bool(family_members_harmed_names) }
+      - basis_of_fear_family_members_list: ${ petition_for_name_change_pc51c.original_or_overflow_message("family_members_harmed_names", overflow_message="See 2 in Attachment") }
+      - is_victim_of_crime: ${ not publication_is_ok and why_not_publish["danger"] and (publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]) }
+      - is_affirming_gender_identity: ${ not publication_is_ok and ((why_not_publish["danger"] and (publication_danger_reasons["gender_identity"] or ((publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]) and publication_danger_future_risk["reveal_gender_identity"]))) or (why_not_publish["discrimination"] and discrimination_reasons["gender_identity"])) }
+      - other_basis_of_fear: >-
+          ${ not publication_is_ok and (
+            (why_not_publish["danger"] and publication_danger_reasons["other"])
+            or (why_not_publish["discrimination"] and (
+              discrimination_reasons["past_person"] or discrimination_reasons["past_community"]
+            ))
+          ) }
+      - no_publication_and_basis_of_fear_details: ${ no_publication_and_basis_of_fear_details_value }
+      - signature_date__1: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - petitioner_signature__1: |
+          % if MLH_esign and MLH_esign_supported:
+          /s/ ${ users[0].name.full(middle="full") }
+          % else:
+          ${ "" }
+          % endif
+      - petitioner_signature_esign_cite__1: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+      - petitioner_printed_name: ${ users[0].name.full(middle="full") }
+      - case_number__3:
+
+      # Parent or guardian consent signatures
+      - first_parent_or_guardian_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if change_children_names and MLH_esign and MLH_esign_supported else "" }
+      - first_parent_or_guardian_signature: |
+          % if change_children_names and MLH_esign and MLH_esign_supported:
+          /s/ ${ users[0].name.full(middle="full") }
+          % else:
+          ${ "" }
+          % endif
+      - first_parent_signature_esign_cite: ${ MLH_esign_tag if change_children_names and MLH_esign and MLH_esign_supported else "" }
+      - first_parent_or_guardian_name: ${ users[0].name.full(middle="full") if change_children_names else (minor_first_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) else "") }
+      - first_parent_or_guardian_address_line_one: |
+          % if change_children_names:
+          ${ users[0].address.line_one() }
+          % elif petitioner_is_minor and not emancipated_minor:
+          ${ minor_first_signing_parent.address.line_one() }
+          % endif
+      - first_parent_or_guardian_address_line_two: |
+          % if change_children_names:
+          ${ users[0].address.line_two() }
+          % elif petitioner_is_minor and not emancipated_minor:
+          ${ minor_first_signing_parent.address.line_two() }
+          % endif
+      - first_parent_or_guardian_phone_number: ${ phone_number_formatted(users[0].phone_number) if change_children_names else (phone_number_formatted(minor_first_signing_parent.phone_number) if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent.phone_number else "") }
+        
+      # A participating spouse supplies the second parent signature information without requiring skipped parent-status answers.
+      - second_parent_or_guardian_name: ${ children_other_parent.name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" and (not children_other_parent_questions_needed or (children_other_parent.is_alive and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)))) else (minor_second_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent else "") }
+      - second_parent_or_guardian_address_line_one: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed:
+          ${ users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one() }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)):
+          ${ users[0].address.line_one() if other_parent.address_same_as_user else other_parent.address.line_one() }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
+          ${ minor_second_signing_parent.address.line_one() }
+          % endif
+      - second_parent_or_guardian_address_line_two: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed:
+          ${ users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two() }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)):
+          ${ users[0].address.line_two() if other_parent.address_same_as_user else other_parent.address.line_two() }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
+          ${ minor_second_signing_parent.address.line_two() }
+          % endif
+      - second_parent_or_guardian_phone_number: |
+          % if change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent_questions_needed and spouse.phone_number:
+          ${ phone_number_formatted(spouse.phone_number) }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and children_other_parent.whereabouts_known and (showifdef("children_other_parent.joins_child_name_change_request", False) or showifdef("children_other_parent.agrees_to_name_change", False)) and other_parent.phone_number:
+          ${ phone_number_formatted(other_parent.phone_number) }
+          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent and minor_second_signing_parent.phone_number:
+          ${ phone_number_formatted(minor_second_signing_parent.phone_number) }
+          % endif
+
+      # Spouse consent signature
+      - consenting_spouse_name: ${ spouse.name.full(middle="full") if change_spouse_name else "" }
+      - consenting_spouse_address_line_one: ${ (users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one()) if change_spouse_name else "" }
+      
+      - consenting_spouse_address_line_two: ${ (users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two()) if change_spouse_name else "" }
+      - consenting_spouse_phone_number: ${ spouse.phone_numbers() if change_spouse_name else "" }
+
+      # Attorney information (not used)
+      - attorney_signature__1:
+      - attorney_name:
+      - attorney_bar_number:
+      - attorney_address_line_one:
+      - attorney_address_line_two:
+      - attorney_phone_number:
+
+      # Minor consent signature (appears when petitioner is an unemancipated minor)
+      - consenting_minor1_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - consenting_minor1_signature: ${ "/s/ " + users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - minor_signature_esign_cite: ${ MLH_esign_tag if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
+      - consenting_minor1_name: ${ users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor else "" }
+
+      - consenting_minor2_name: # Not used
+---
+# --------------------------------------------------------------------
+## Order Regarding Ex Parte Request for Nonpublication - PC 161
+# --------------------------------------------------------------------
+---
+objects:
+  - order_regarding_ex_parte_request_for_nonpublication_pc161: ALDocument.using(
+      title="Order Regarding Ex Parte Request for Nonpublication - PC 161",
+      filename="Order Regarding Ex Parte Request for Nonpublication - PC 161",
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: order_regarding_ex_parte_request_for_nonpublication_pc161.addendum
+  docx template file: order_regarding_ex_parte_request_for_nonpublication_pc161_attachment.docx
+---
+code: |
+  order_regarding_ex_parte_request_for_nonpublication_pc161.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  order_regarding_ex_parte_request_for_nonpublication_pc161.overflow_fields.gathered = True
+---
+attachment:
+  - name: Order Regarding Ex Parte Request for Nonpublication - PC 161
+    filename: Order Regarding Ex Parte Request for Nonpublication - PC 161
+    variable name: order_regarding_ex_parte_request_for_nonpublication_pc161[i]
+    pdf template file: order_regarding_ex_parte_request_for_nonpublication_pc161.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+---
+# --------------------------------------------------------------------
+## Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
+# --------------------------------------------------------------------
+---
+objects:
+  - request_hearing_dismissal_pc162: ALDocument.using(
+      title="Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162",
+      filename="request_hearing_dismissal_pc162",
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: request_hearing_dismissal_pc162.addendum
+  docx template file: request_hearing_dismissal_pc162_attachment.docx
+---
+code: |
+  request_hearing_dismissal_pc162.overflow_fields["current_names_caption"].overflow_trigger = 130
+  request_hearing_dismissal_pc162.overflow_fields.gathered = True
+---
+attachment:
+  - name: Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
+    filename: request_hearing_dismissal_pc162
+    variable name: request_hearing_dismissal_pc162[i]
+    pdf template file: request_hearing_dismissal_pc162.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: ${ current_names_caption_for_form }
+      - petitioner_block: |
+          ${ users[0].name.full(middle="full") }
+          ${ users[0].address.line_one() }
+          ${ users[0].address.line_two() }
+          ${ phone_number_formatted(users[0].phone_number) }
+---
+# --------------------------------------------------------------------
+## Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163
+# --------------------------------------------------------------------
+---
+objects:
+  - order_denial_request_nonpublication_pc163: ALDocument.using(
+      title="Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163",
+      filename="order_denial_request_nonpublication_pc163",
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: order_denial_request_nonpublication_pc163.addendum
+  docx template file: order_denial_request_nonpublication_pc163_attachment.docx
+---
+code: |
+  order_denial_request_nonpublication_pc163.overflow_fields["current_names_caption"].overflow_trigger = 130
+  order_denial_request_nonpublication_pc163.overflow_fields.gathered = True
+---
+attachment:
+  - name: Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163
+    filename: order_denial_request_nonpublication_pc163
+    variable name: order_denial_request_nonpublication_pc163[i]
+    pdf template file: order_denial_request_nonpublication_pc163.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: ${ current_names_caption_for_form }
+---
+# --------------------------------------------------------------------
+## Minor's Consent to Name Change - PC 51b
+# --------------------------------------------------------------------
+---
+# Add as many PC 51b forms as needed for minors aged 14-17.
+generic object: ALIndividual
+objects:
+  - x.minor_consent_to_name_change_pc51b: ALDocument.using(
+      title="Minor's Consent to Name Change - PC 51b - {}".format(x.name.full(middle="full")),
+      filename="minor_consent_to_name_change_pc51b_{}".format(x.name.full(middle="full")),
+      enabled=True
+      )
+---
+generic object: ALIndividual
+attachment:
+  name: Minor's Consent to Name Change - PC 51b - ${ x.name.full(middle="full") }
+  filename: minor_consent_to_name_change_pc51b_${ x.name.full(middle="full") }
+  variable name: x.minor_consent_to_name_change_pc51b[i]
+  pdf template file: minors_consent_to_name_change_pc51b.pdf
+  editable: False
+  skip undefined: True
+  fields:
+    - trial_court: ${ the_court.number }
+    - trial_court_county: ${ the_court.address.county.upper() }
+    - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+    - trial_court_phone_number: ${ the_court.phone }
+    - list_of_users_current_names: ${ x.name.full(middle="full") }
+    - consenting_minor_name: ${ x.name.full(middle="full") }
+---
+# --------------------------------------------------------------------
+## Protected Personal Identifying Information - MC 97a
+# --------------------------------------------------------------------
+---
+objects:
+  - protected_pii_mc_97a_attachment: ALDocument.using(
+      title="Protected Personal Identifying Information - MC 97a",
+      filename="Protected Personal Identifying Information - MC 97a",
+      enabled=True,
+      has_addendum=False
+      )
+---
+# Will be editing this with the fixes to the original template.
+attachment:
+  name: Protected Personal Identifying Information - MC 97a
+  variable name: protected_pii_mc_97a_attachment[i]
+  skip undefined: True
+  editable: False
+  pdf template file: docassemble.FeeWaiverRequest:data/templates/protected_pii_mc_97a.pdf
+  fields:
+    - trial_court_circuit: ${ the_court.number }
+    - trial_court_district: ""
+    - county_choice: ""
+    - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+    - trial_court_phone_number: ${ the_court.phone }
+    - docket_number: ""
+    - trial_court_judge: ""
+    - plaintiffs_name: ${ users[0].name.full(middle="full") }
+    - defendants_name: ""
+    - users1_name: ${ users[0].name.full(middle="full") if change_petitioner_name else "" }
+    - in_the_matter_of: ${ current_names_caption }
+    - form_name: ${ "Petition for Name Change (PC 51)" if publication_is_ok else "Petition for Name Change (PC 51c)" }
+    - ssa_label: ""
+    - pa_ssa_number: ""
+    - today: ${ format_date(today(), format="MM/dd/yyyy") }
+---
+# --------------------------------------------------------------------
+## Confidential Case Inventory - MC 21
+# --------------------------------------------------------------------
+---
+objects:
+  - confidential_case_inventory_mc21: ALDocumentBundle.using(
+      elements=[
+        confidential_case_inventory_mc21_1,
+        confidential_case_inventory_mc21_2,
+        confidential_case_inventory_mc21_3
+      ],
+      title="Confidential Case Inventory - MC 21",
+      filename="Confidential Case Inventory - MC 21"
+      )
+---
+objects:
+  - confidential_case_inventory_mc21_1: ALDocument.using(
+      title="Confidential Case Inventory - MC 21 (1)",
+      filename="Confidential Case Inventory - MC 21 (1)"
+      )
+  - confidential_case_inventory_mc21_2: ALDocument.using(
+      title="Confidential Case Inventory - MC 21 (2)",
+      filename="Confidential Case Inventory - MC 21 (2)"
+      )
+  - confidential_case_inventory_mc21_3: ALDocument.using(
+      title="Confidential Case Inventory - MC 21 (3)",
+      filename="Confidential Case Inventory - MC 21 (3)"
+      )
+---
+id: enable confidential case inventory
+depends on:
+  - prior_family_cases.there_are_any
+code: |
+  # Keep Michigan cases first, preserving the order of entry within each group.
+  mc21_cases = (
+    sorted(prior_family_cases, key=lambda case: case.state != "MI")
+    if prior_family_cases.there_are_any else []
+  )
+
+  # Match the original MC 21 setup: three sheets, with four cases per sheet.
+  confidential_case_inventory_mc21.enabled = prior_family_cases.there_are_any
+  confidential_case_inventory_mc21_1.enabled = prior_family_cases.there_are_any
+  confidential_case_inventory_mc21_2.enabled = len(mc21_cases) > 4
+  confidential_case_inventory_mc21_3.enabled = len(mc21_cases) > 8
+---
+# Will be editing this with the fixes to the original template.
+attachment:
+  - name: Confidential Case Inventory - MC 21 (1)
+    filename: Confidential Case Inventory - MC 21 (1)
+    variable name: confidential_case_inventory_mc21_1[i]
+    pdf template file: docassemble.MLHDivorceAndCustody:data/templates/confidential_case_inventory_mc21.pdf
+    skip undefined: True
+    editable: False
+    fields:
+      - trial_court_circuit: ${ the_court.number }
+      - trial_court_address_county: ${ the_court.address.county.upper() }
+      - docket_number: ${ showifdef("docket_number") }
+
+      # Case 1
+      - family_cases0_court_same: ${ len(mc21_cases) > 0 and mc21_cases[0].state == "MI" and mc21_cases[0].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 0 and not (mc21_cases[0].state == "MI" and mc21_cases[0].county == the_court.address.county) }
+      - family_cases0_court_name_number_county_state: |-
+          % if len(mc21_cases) > 0:
+          <% case = mc21_cases[0] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases0_name: ${ mc21_cases[0].title if len(mc21_cases) > 0 else "" }
+      - family_cases0_docket_number: ${ mc21_cases[0].docket_number if len(mc21_cases) > 0 else "" }
+      - family_cases0_judge: |-
+          % if len(mc21_cases) > 0:
+          <% judge = mc21_cases[0].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases0_status_pending: ${ len(mc21_cases) > 0 and mc21_cases[0].status in ["pending", "stayed"] }
+      - family_cases0_status_resolved: ${ len(mc21_cases) > 0 and mc21_cases[0].status in ["dismissed", "ended_with_order"] }
+      - family_cases0_effective_order_support: ${ len(mc21_cases) > 0 and mc21_cases[0].has_child_support_order }
+      - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 0 and mc21_cases[0].included_custody_PT_order and mc21_cases[0].has_current_custody_PT_order }
+
+      # Case 2
+      - family_cases1_court_same: ${ len(mc21_cases) > 1 and mc21_cases[1].state == "MI" and mc21_cases[1].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 1 and not (mc21_cases[1].state == "MI" and mc21_cases[1].county == the_court.address.county) }
+      - family_cases1_court_name_number_county_state: |-
+          % if len(mc21_cases) > 1:
+          <% case = mc21_cases[1] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases1_name: ${ mc21_cases[1].title if len(mc21_cases) > 1 else "" }
+      - family_cases1_docket_number: ${ mc21_cases[1].docket_number if len(mc21_cases) > 1 else "" }
+      - family_cases1_judge: |-
+          % if len(mc21_cases) > 1:
+          <% judge = mc21_cases[1].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases1_status_pending: ${ len(mc21_cases) > 1 and mc21_cases[1].status in ["pending", "stayed"] }
+      - family_cases1_status_resolved: ${ len(mc21_cases) > 1 and mc21_cases[1].status in ["dismissed", "ended_with_order"] }
+      - family_cases1_effective_order_support: ${ len(mc21_cases) > 1 and mc21_cases[1].has_child_support_order }
+      - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 1 and mc21_cases[1].included_custody_PT_order and mc21_cases[1].has_current_custody_PT_order }
+
+      # Case 3
+      - family_cases2_court_same: ${ len(mc21_cases) > 2 and mc21_cases[2].state == "MI" and mc21_cases[2].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 2 and not (mc21_cases[2].state == "MI" and mc21_cases[2].county == the_court.address.county) }
+      - family_cases2_court_name_number_county_state: |-
+          % if len(mc21_cases) > 2:
+          <% case = mc21_cases[2] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases2_name: ${ mc21_cases[2].title if len(mc21_cases) > 2 else "" }
+      - family_cases2_docket_number: ${ mc21_cases[2].docket_number if len(mc21_cases) > 2 else "" }
+      - family_cases2_judge: |-
+          % if len(mc21_cases) > 2:
+          <% judge = mc21_cases[2].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases2_status_pending: ${ len(mc21_cases) > 2 and mc21_cases[2].status in ["pending", "stayed"] }
+      - family_cases2_status_resolved: ${ len(mc21_cases) > 2 and mc21_cases[2].status in ["dismissed", "ended_with_order"] }
+      - family_cases2_effective_order_support: ${ len(mc21_cases) > 2 and mc21_cases[2].has_child_support_order }
+      - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 2 and mc21_cases[2].included_custody_PT_order and mc21_cases[2].has_current_custody_PT_order }
+
+      # Case 4
+      - family_cases3_court_same: ${ len(mc21_cases) > 3 and mc21_cases[3].state == "MI" and mc21_cases[3].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 3 and not (mc21_cases[3].state == "MI" and mc21_cases[3].county == the_court.address.county) }
+      - family_cases3_court_name_number_county_state: |-
+          % if len(mc21_cases) > 3:
+          <% case = mc21_cases[3] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases3_name: ${ mc21_cases[3].title if len(mc21_cases) > 3 else "" }
+      - family_cases3_docket_number: ${ mc21_cases[3].docket_number if len(mc21_cases) > 3 else "" }
+      - family_cases3_judge: |-
+          % if len(mc21_cases) > 3:
+          <% judge = mc21_cases[3].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases3_status_pending: ${ len(mc21_cases) > 3 and mc21_cases[3].status in ["pending", "stayed"] }
+      - family_cases3_status_resolved: ${ len(mc21_cases) > 3 and mc21_cases[3].status in ["dismissed", "ended_with_order"] }
+      - family_cases3_effective_order_support: ${ len(mc21_cases) > 3 and mc21_cases[3].has_child_support_order }
+      - family_cases3_effective_order_custody_pt: ${ len(mc21_cases) > 3 and mc21_cases[3].included_custody_PT_order and mc21_cases[3].has_current_custody_PT_order }
+
+      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - signature: ${ "/s/ " + users[0].name.full(middle="full") if MLH_esign and MLH_esign_supported else "" }
+      - pursuant_to: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+---
+attachment:
+  - name: Confidential Case Inventory - MC 21 (2)
+    filename: Confidential Case Inventory - MC 21 (2)
+    variable name: confidential_case_inventory_mc21_2[i]
+    pdf template file: docassemble.MLHDivorceAndCustody:data/templates/confidential_case_inventory_mc21.pdf
+    skip undefined: True
+    editable: False
+    fields:
+      - trial_court_circuit: ${ the_court.number }
+      - trial_court_address_county: ${ the_court.address.county.upper() }
+      - docket_number: ${ showifdef("docket_number") }
+
+      # Case 5
+      - family_cases0_court_same: ${ len(mc21_cases) > 4 and mc21_cases[4].state == "MI" and mc21_cases[4].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 4 and not (mc21_cases[4].state == "MI" and mc21_cases[4].county == the_court.address.county) }
+      - family_cases0_court_name_number_county_state: |-
+          % if len(mc21_cases) > 4:
+          <% case = mc21_cases[4] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases0_name: ${ mc21_cases[4].title if len(mc21_cases) > 4 else "" }
+      - family_cases0_docket_number: ${ mc21_cases[4].docket_number if len(mc21_cases) > 4 else "" }
+      - family_cases0_judge: |-
+          % if len(mc21_cases) > 4:
+          <% judge = mc21_cases[4].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases0_status_pending: ${ len(mc21_cases) > 4 and mc21_cases[4].status in ["pending", "stayed"] }
+      - family_cases0_status_resolved: ${ len(mc21_cases) > 4 and mc21_cases[4].status in ["dismissed", "ended_with_order"] }
+      - family_cases0_effective_order_support: ${ len(mc21_cases) > 4 and mc21_cases[4].has_child_support_order }
+      - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 4 and mc21_cases[4].included_custody_PT_order and mc21_cases[4].has_current_custody_PT_order }
+
+      # Case 6
+      - family_cases1_court_same: ${ len(mc21_cases) > 5 and mc21_cases[5].state == "MI" and mc21_cases[5].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 5 and not (mc21_cases[5].state == "MI" and mc21_cases[5].county == the_court.address.county) }
+      - family_cases1_court_name_number_county_state: |-
+          % if len(mc21_cases) > 5:
+          <% case = mc21_cases[5] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases1_name: ${ mc21_cases[5].title if len(mc21_cases) > 5 else "" }
+      - family_cases1_docket_number: ${ mc21_cases[5].docket_number if len(mc21_cases) > 5 else "" }
+      - family_cases1_judge: |-
+          % if len(mc21_cases) > 5:
+          <% judge = mc21_cases[5].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases1_status_pending: ${ len(mc21_cases) > 5 and mc21_cases[5].status in ["pending", "stayed"] }
+      - family_cases1_status_resolved: ${ len(mc21_cases) > 5 and mc21_cases[5].status in ["dismissed", "ended_with_order"] }
+      - family_cases1_effective_order_support: ${ len(mc21_cases) > 5 and mc21_cases[5].has_child_support_order }
+      - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 5 and mc21_cases[5].included_custody_PT_order and mc21_cases[5].has_current_custody_PT_order }
+
+      # Case 7
+      - family_cases2_court_same: ${ len(mc21_cases) > 6 and mc21_cases[6].state == "MI" and mc21_cases[6].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 6 and not (mc21_cases[6].state == "MI" and mc21_cases[6].county == the_court.address.county) }
+      - family_cases2_court_name_number_county_state: |-
+          % if len(mc21_cases) > 6:
+          <% case = mc21_cases[6] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases2_name: ${ mc21_cases[6].title if len(mc21_cases) > 6 else "" }
+      - family_cases2_docket_number: ${ mc21_cases[6].docket_number if len(mc21_cases) > 6 else "" }
+      - family_cases2_judge: |-
+          % if len(mc21_cases) > 6:
+          <% judge = mc21_cases[6].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases2_status_pending: ${ len(mc21_cases) > 6 and mc21_cases[6].status in ["pending", "stayed"] }
+      - family_cases2_status_resolved: ${ len(mc21_cases) > 6 and mc21_cases[6].status in ["dismissed", "ended_with_order"] }
+      - family_cases2_effective_order_support: ${ len(mc21_cases) > 6 and mc21_cases[6].has_child_support_order }
+      - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 6 and mc21_cases[6].included_custody_PT_order and mc21_cases[6].has_current_custody_PT_order }
+
+      # Case 8
+      - family_cases3_court_same: ${ len(mc21_cases) > 7 and mc21_cases[7].state == "MI" and mc21_cases[7].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 7 and not (mc21_cases[7].state == "MI" and mc21_cases[7].county == the_court.address.county) }
+      - family_cases3_court_name_number_county_state: |-
+          % if len(mc21_cases) > 7:
+          <% case = mc21_cases[7] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases3_name: ${ mc21_cases[7].title if len(mc21_cases) > 7 else "" }
+      - family_cases3_docket_number: ${ mc21_cases[7].docket_number if len(mc21_cases) > 7 else "" }
+      - family_cases3_judge: |-
+          % if len(mc21_cases) > 7:
+          <% judge = mc21_cases[7].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases3_status_pending: ${ len(mc21_cases) > 7 and mc21_cases[7].status in ["pending", "stayed"] }
+      - family_cases3_status_resolved: ${ len(mc21_cases) > 7 and mc21_cases[7].status in ["dismissed", "ended_with_order"] }
+      - family_cases3_effective_order_support: ${ len(mc21_cases) > 7 and mc21_cases[7].has_child_support_order }
+      - family_cases3_effective_order_custody_pt: ${ len(mc21_cases) > 7 and mc21_cases[7].included_custody_PT_order and mc21_cases[7].has_current_custody_PT_order }
+
+      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - signature: ${ "/s/ " + users[0].name.full(middle="full") if MLH_esign and MLH_esign_supported else "" }
+      - pursuant_to: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+---
+attachment:
+  - name: Confidential Case Inventory - MC 21 (3)
+    filename: Confidential Case Inventory - MC 21 (3)
+    variable name: confidential_case_inventory_mc21_3[i]
+    pdf template file: docassemble.MLHDivorceAndCustody:data/templates/confidential_case_inventory_mc21.pdf
+    skip undefined: True
+    editable: False
+    fields:
+      - trial_court_circuit: ${ the_court.number }
+      - trial_court_address_county: ${ the_court.address.county.upper() }
+      - docket_number: ${ showifdef("docket_number") }
+
+      # Case 9
+      - family_cases0_court_same: ${ len(mc21_cases) > 8 and mc21_cases[8].state == "MI" and mc21_cases[8].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 8 and not (mc21_cases[8].state == "MI" and mc21_cases[8].county == the_court.address.county) }
+      - family_cases0_court_name_number_county_state: |-
+          % if len(mc21_cases) > 8:
+          <% case = mc21_cases[8] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases0_name: ${ mc21_cases[8].title if len(mc21_cases) > 8 else "" }
+      - family_cases0_docket_number: ${ mc21_cases[8].docket_number if len(mc21_cases) > 8 else "" }
+      - family_cases0_judge: |-
+          % if len(mc21_cases) > 8:
+          <% judge = mc21_cases[8].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases0_status_pending: ${ len(mc21_cases) > 8 and mc21_cases[8].status in ["pending", "stayed"] }
+      - family_cases0_status_resolved: ${ len(mc21_cases) > 8 and mc21_cases[8].status in ["dismissed", "ended_with_order"] }
+      - family_cases0_effective_order_support: ${ len(mc21_cases) > 8 and mc21_cases[8].has_child_support_order }
+      - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 8 and mc21_cases[8].included_custody_PT_order and mc21_cases[8].has_current_custody_PT_order }
+
+      # Case 10
+      - family_cases1_court_same: ${ len(mc21_cases) > 9 and mc21_cases[9].state == "MI" and mc21_cases[9].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 9 and not (mc21_cases[9].state == "MI" and mc21_cases[9].county == the_court.address.county) }
+      - family_cases1_court_name_number_county_state: |-
+          % if len(mc21_cases) > 9:
+          <% case = mc21_cases[9] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases1_name: ${ mc21_cases[9].title if len(mc21_cases) > 9 else "" }
+      - family_cases1_docket_number: ${ mc21_cases[9].docket_number if len(mc21_cases) > 9 else "" }
+      - family_cases1_judge: |-
+          % if len(mc21_cases) > 9:
+          <% judge = mc21_cases[9].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases1_status_pending: ${ len(mc21_cases) > 9 and mc21_cases[9].status in ["pending", "stayed"] }
+      - family_cases1_status_resolved: ${ len(mc21_cases) > 9 and mc21_cases[9].status in ["dismissed", "ended_with_order"] }
+      - family_cases1_effective_order_support: ${ len(mc21_cases) > 9 and mc21_cases[9].has_child_support_order }
+      - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 9 and mc21_cases[9].included_custody_PT_order and mc21_cases[9].has_current_custody_PT_order }
+
+      # Case 11
+      - family_cases2_court_same: ${ len(mc21_cases) > 10 and mc21_cases[10].state == "MI" and mc21_cases[10].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 10 and not (mc21_cases[10].state == "MI" and mc21_cases[10].county == the_court.address.county) }
+      - family_cases2_court_name_number_county_state: |-
+          % if len(mc21_cases) > 10:
+          <% case = mc21_cases[10] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases2_name: ${ mc21_cases[10].title if len(mc21_cases) > 10 else "" }
+      - family_cases2_docket_number: ${ mc21_cases[10].docket_number if len(mc21_cases) > 10 else "" }
+      - family_cases2_judge: |-
+          % if len(mc21_cases) > 10:
+          <% judge = mc21_cases[10].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases2_status_pending: ${ len(mc21_cases) > 10 and mc21_cases[10].status in ["pending", "stayed"] }
+      - family_cases2_status_resolved: ${ len(mc21_cases) > 10 and mc21_cases[10].status in ["dismissed", "ended_with_order"] }
+      - family_cases2_effective_order_support: ${ len(mc21_cases) > 10 and mc21_cases[10].has_child_support_order }
+      - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 10 and mc21_cases[10].included_custody_PT_order and mc21_cases[10].has_current_custody_PT_order }
+
+      # Case 12
+      - family_cases3_court_same: ${ len(mc21_cases) > 11 and mc21_cases[11].state == "MI" and mc21_cases[11].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 11 and not (mc21_cases[11].state == "MI" and mc21_cases[11].county == the_court.address.county) }
+      - family_cases3_court_name_number_county_state: |-
+          % if len(mc21_cases) > 11:
+          <% case = mc21_cases[11] %>
+          % if case.state != "MI":
+          ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
+          % elif case.county != the_court.address.county:
+          ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
+          % endif
+          % endif
+      - family_cases3_name: ${ mc21_cases[11].title if len(mc21_cases) > 11 else "" }
+      - family_cases3_docket_number: ${ mc21_cases[11].docket_number if len(mc21_cases) > 11 else "" }
+      - family_cases3_judge: |-
+          % if len(mc21_cases) > 11:
+          <% judge = mc21_cases[11].judge %>
+          ${ "Judge " + judge if judge and not judge.lower().startswith("judge ") else judge }
+          % endif
+      - family_cases3_status_pending: ${ len(mc21_cases) > 11 and mc21_cases[11].status in ["pending", "stayed"] }
+      - family_cases3_status_resolved: ${ len(mc21_cases) > 11 and mc21_cases[11].status in ["dismissed", "ended_with_order"] }
+      - family_cases3_effective_order_support: ${ len(mc21_cases) > 11 and mc21_cases[11].has_child_support_order }
+      - family_cases3_effective_order_custody_pt: ${ len(mc21_cases) > 11 and mc21_cases[11].included_custody_PT_order and mc21_cases[11].has_current_custody_PT_order }
+
+      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
+      - signature: ${ "/s/ " + users[0].name.full(middle="full") if MLH_esign and MLH_esign_supported else "" }
+      - pursuant_to: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
+---
+# --------------------------------------------------------------------
+## Parent Waivers - PC 561
+# --------------------------------------------------------------------
+---
+# Generate a waiver for each qualifying parent, using that parent's reference in the title and filename.
+generic object: ALIndividual
+objects:
+  - x.waiver_pc561: ALDocument.using(
+      title=x.pc561_waiver_title,
+      filename=x.pc561_waiver_filename,
+      enabled=True,
+      has_addendum=True
+      )
+---
+generic object: ALIndividual
+attachment:
+  variable name: x.waiver_pc561.addendum
+  docx template file: waiver_pc561_attachment.docx
+---
+id: pc561 overflow handling
+generic object: ALIndividual
+code: |
+  x.pc561_matter_name = "the name change of {} to {}".format(
+    current_names_caption,
+    comma_and_list([
+      person.new_name.full(middle="full")
+      for person in people_changing_names
+    ])
+  )
+
+  x.waiver_pc561.overflow_fields["x.pc561_matter_name"].overflow_trigger = 200
+  x.waiver_pc561.overflow_fields["x.pc561_matter_interest"].overflow_trigger = 75
+  x.waiver_pc561.overflow_fields["x.pc561_nature_of_petition"].overflow_trigger = 850
+  x.waiver_pc561.overflow_fields.gathered = True
+
+  # Number only the sections that appear in the attachment.
+  x.pc561_attachment_numbers = {
+    field.field_name.removeprefix("x."): number
+    for number, field in enumerate(x.waiver_pc561.overflow(), start=1)
+  }
+---
+generic object: ALIndividual
+attachment:
+  - name: ${ x.pc561_waiver_title }
+    filename: ${ x.pc561_waiver_filename }
+    variable name: x.waiver_pc561[i]
+    pdf template file: waiver_pc_561.pdf
+    skip undefined: False
+    editable: False
+    fields:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - matter_name: >-
+          ${ "See {} in Attachment".format(x.pc561_attachment_numbers["pc561_matter_name"])
+          if "pc561_matter_name" in x.pc561_attachment_numbers else x.pc561_matter_name }
+
+      - matter_interest: >-
+          ${ "See {} in Attachment".format(x.pc561_attachment_numbers["pc561_matter_interest"])
+          if "pc561_matter_interest" in x.pc561_attachment_numbers else x.pc561_matter_interest }
+      - waives_notice: ${ True }
+      - nature_of_petition_part_one: # Leave blank so the full description stays in the larger field.
+      - nature_of_petition_part_two: >-
+          ${ "See {} in Attachment".format(x.pc561_attachment_numbers["pc561_nature_of_petition"])
+          if "pc561_nature_of_petition" in x.pc561_attachment_numbers else x.pc561_nature_of_petition }
+
+      - parent_or_guardian_name: ${ x.name.full(middle="full") }
+      - parent_or_guardian_address_line_one: ${ x.pc561_contact_address.line_one() if x.pc561_contact_address is not None else "" }
+      - parent_or_guardian_address_line_two: ${ x.pc561_contact_address.line_two() if x.pc561_contact_address is not None else "" }
+      - parent_or_guardian_phone_number: ${ phone_number_formatted(x.phone_number, country="US") if x.pc561_contact_address is not None else "" }
+---
+# --------------------------------------------------------------------
+## Notice of Hearing - PC 562
+# --------------------------------------------------------------------
+---
+generic object: ALIndividual
+objects:
+  - x.notice_of_hearing_pc562: ALDocument.using(
+      title=x.pc562_notice_title,
+      filename=x.pc562_notice_filename,
+      has_addendum=True
+      )
+---
+# For an unemancipated minor-petitioner, generate PC 562 for each qualifying custodial parent.
+# For an adult-petitioner changing children's names, generate PC 562 only if PC 564 is also needed.
+id: enable notice of hearing for parent
+generic object: ALIndividual
+code: |
+  x.notice_of_hearing_pc562.enabled = (
+    (petitioner_is_minor and not emancipated_minor) or proof_of_service_needed
+  )
+---
+generic object: ALIndividual
+attachment:
+  variable name: x.notice_of_hearing_pc562.addendum
+  docx template file: notice_of_hearing_pc562_attachment.docx
+---
+id: pc 562 overflow handling
+generic object: ALIndividual
+code: |
+  x.notice_of_hearing_pc562.overflow_fields["current_names_caption"].overflow_trigger = 130
+  x.notice_of_hearing_pc562.overflow_fields.gathered = True
+---
+generic object: ALIndividual
+attachment:
+  - name: ${ x.pc562_notice_title }
+    filename: ${ x.pc562_notice_filename }
+    variable name: x.notice_of_hearing_pc562[i]
+    pdf template file: notice_of_hearing_pc562.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - list_of_users_current_names: ${ current_names_caption_for_form }
+      - purpose_of_hearing: ${ "" }
+      - petitioner_printed_name: ${ users[0].name.full(middle="full") }
+      - petitioner_address_line1: ${ users[0].address.line_one() }
+      - petitioner_address_line2: ${ users[0].address.line_two() }
+      - petitioner_phone: ${ phone_number_formatted(users[0].phone_number) }
+---
+# --------------------------------------------------------------------
+## Proof of Service - PC 564
+# --------------------------------------------------------------------
+---
+objects:
+  - proof_of_service_1_pc564: ALDocument.using(
+      title="Proof of Service 1",
+      filename="Proof of Service 1",
+      has_addendum=True
+      )
+  - proof_of_service_2_pc564: ALDocument.using(
+      title="Proof of Service 2",
+      filename="Proof of Service 2",
+      has_addendum=True
+      )
+  - proof_of_service_3_pc564: ALDocument.using(
+      title="Proof of Service 3",
+      filename="Proof of Service 3",
+      has_addendum=True
+      )
+---
+# Allow 130 characters total: 19 for "the name change of " and 91 for the names.
+# If it doesn't fit, replaces the entire PDF caption with "See 1 in Attachment".
+id: pc 564 overflow handling
+code: |
+  proof_of_service_1_pc564.overflow_fields["current_names_caption"].overflow_trigger = 91
+  proof_of_service_1_pc564.overflow_fields.gathered = True
+
+  proof_of_service_2_pc564.overflow_fields["current_names_caption"].overflow_trigger = 91
+  proof_of_service_2_pc564.overflow_fields.gathered = True
+
+  proof_of_service_3_pc564.overflow_fields["current_names_caption"].overflow_trigger = 91
+  proof_of_service_3_pc564.overflow_fields.gathered = True
+---
+attachment:
+  - variable name: proof_of_service_1_pc564.addendum
+    docx template file: proof_of_service_pc564_attachment.docx
+  - variable name: proof_of_service_2_pc564.addendum
+    docx template file: proof_of_service_pc564_attachment.docx
+  - variable name: proof_of_service_3_pc564.addendum
+    docx template file: proof_of_service_pc564_attachment.docx
+---
+attachments:
+
+  - name: Proof of Service 1
+    filename: Proof of Service 1
+    variable name: proof_of_service_1_pc564[i]
+    pdf template file: proof_of_service_pc564.pdf
+    editable: True
+    skip undefined: False
+    fields:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: >-
+          ${ ("See 1 in Attachment" if proof_of_service_1_pc564.overflow_fields["current_names_caption"].has_overflow()
+             else "the name change of " + current_names_caption) }
+      - papers_served: ${ "Petition for Name Change" if publication_is_ok else "Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record" }
+
+  - name: Proof of Service 2
+    filename: Proof of Service 2
+    variable name: proof_of_service_2_pc564[i]
+    pdf template file: proof_of_service_pc564.pdf
+    editable: True
+    skip undefined: False
+    fields:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: >-
+          ${ ("See 1 in Attachment" if proof_of_service_2_pc564.overflow_fields["current_names_caption"].has_overflow()
+             else "the name change of " + current_names_caption) }
+      - papers_served: Notice of Hearing
+        
+  - name: Proof of Service 3
+    filename: Proof of Service 3
+    variable name: proof_of_service_3_pc564[i]
+    pdf template file: proof_of_service_pc564.pdf
+    editable: True
+    skip undefined: False
+    fields:
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names: >-
+          ${ ("See 1 in Attachment" if proof_of_service_3_pc564.overflow_fields["current_names_caption"].has_overflow()
+             else "the name change of " + current_names_caption) }
+      - papers_served: Order Following Hearing on Petition for Name Change
+---
+# --------------------------------------------------------------------
+## Order Following Hearing on Petition to Change Name - PC 52
+# --------------------------------------------------------------------
+---
+objects:
+  - order_following_hearing_pc52: ALDocument.using(
+      title="Order Following Hearing on Petition to Change Name - PC 52",
+      filename="order_following_hearing_pc52",
+      has_addendum=True,
+      enabled=True
+      )
+---
+attachment:
+  variable name: order_following_hearing_pc52.addendum
+  docx template file: order_following_hearing_pc52_attachment.docx
+---
+id: pc 52 overflow handling
+code: |
+  order_following_hearing_pc52.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  order_following_hearing_pc52.overflow_fields["children"].overflow_trigger = 2
+  order_following_hearing_pc52.overflow_fields["children"].label = "Children Information, continued from item 12:"
+  order_following_hearing_pc52.overflow_fields.gathered = True
+---
+attachment:
+  - name: Order Following Hearing on Petition to Change Name - PC 52
+    filename: order_following_hearing_pc52
+    variable name: order_following_hearing_pc52[i]
+    pdf template file: order_following_hearing_pc52.pdf
+    skip undefined: False
+    editable: False
+    fields:
+    
+      # Part 1
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - people_with_criminal_records: >-
+          ${ comma_list([
+            "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
+            for subject in ("petitioner", "spouse", "minor_child")
+            if subject in people_with_criminal_records.true_values()
+            and subject in criminal_record_subject_labels
+          ]) }
+
+      - petitioner_old_first_name: ${ users[0].name.first if change_petitioner_name else "" }
+      - petitioner_old_middle_name: ${ users[0].name.middle if change_petitioner_name else "" }
+      - petitioner_old_last_name: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
+      - petitioner_new_first_name: ${ users[0].new_name.first if change_petitioner_name else "" }
+      - petitioner_new_middle_name: ${ users[0].new_name.middle if change_petitioner_name else "" }
+      - petitioner_new_last_name: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
+
+      - spouse_old_first_name: ${ spouse.name.first if change_spouse_name else "" }
+      - spouse_old_middle_name: ${ spouse.name.middle if change_spouse_name else "" }
+      - spouse_old_last_name: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
+      - spouse_new_first_name: ${ spouse.new_name.first if change_spouse_name else "" }
+      - spouse_new_middle_name: ${ spouse.new_name.middle if change_spouse_name else "" }
+      - spouse_new_last_name: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
+
+      - minor_child1_old_first_name: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_middle_name: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_last_name: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_first_name: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_middle_name: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_last_name: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+
+      - minor_child2_old_first_name: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_middle_name: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_last_name: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_first_name: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_middle_name: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_last_name: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+
+      - petitioner_date_of_birth: ${ format_date(users[0].birthdate, format='M/d/yyyy') if change_petitioner_name else "" }
+      - spouse_date_of_birth: ${ format_date(spouse.birthdate, format='M/d/yyyy') if change_spouse_name else "" }
+      - minor_child1_date_of_birth: ${ format_date(children[0].birthdate, format='M/d/yyyy') if change_children_names and len(children) > 0 else "" }
+      - minor_child2_date_of_birth: ${ format_date(children[1].birthdate, format='M/d/yyyy') if change_children_names and len(children) > 1 else "" }
+
+      - new_birth_certificate_sealed_names: ${ petition_birth_certificate_names }
+
+      # Part 2
+      - trial_court__1: ${ the_court.number }
+      - trial_court_county__1: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line__1: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number__1: ${ the_court.phone }
+      - list_of_users_current_names_line_one__1: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two__1: ${ current_names_caption_line_two }
+      - people_with_criminal_records__1: >-
+          ${ comma_list([
+            "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
+            for subject in ("petitioner", "spouse", "minor_child")
+            if subject in people_with_criminal_records.true_values()
+            and subject in criminal_record_subject_labels
+          ]) }
+
+      - petitioner_old_first_name__1: ${ users[0].name.first if change_petitioner_name else "" }
+      - petitioner_old_middle_name__1: ${ users[0].name.middle if change_petitioner_name else "" }
+      - petitioner_old_last_name__1: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
+      - petitioner_new_first_name__1: ${ users[0].new_name.first if change_petitioner_name else "" }
+      - petitioner_new_middle_name__1: ${ users[0].new_name.middle if change_petitioner_name else "" }
+      - petitioner_new_last_name__1: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
+
+      - spouse_old_first_name__1: ${ spouse.name.first if change_spouse_name else "" }
+      - spouse_old_middle_name__1: ${ spouse.name.middle if change_spouse_name else "" }
+      - spouse_old_last_name__1: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
+      - spouse_new_first_name__1: ${ spouse.new_name.first if change_spouse_name else "" }
+      - spouse_new_middle_name__1: ${ spouse.new_name.middle if change_spouse_name else "" }
+      - spouse_new_last_name__1: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
+
+      - minor_child1_old_first_name__1: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_middle_name__1: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_old_last_name__1: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_first_name__1: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_middle_name__1: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
+      - minor_child1_new_last_name__1: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
+
+      - minor_child2_old_first_name__1: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_middle_name__1: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_old_last_name__1: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_first_name__1: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_middle_name__1: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
+      - minor_child2_new_last_name__1: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
+
+      - new_birth_certificate_sealed_names__1: ${ petition_birth_certificate_names }
+---
+# --------------------------------------------------------------------
+## Publication of Notice of Hearing Regarding Petition for Name Change - PC 50
+# --------------------------------------------------------------------
+---
+objects:
+  - publication_notice_of_hearing_pc50: ALDocument.using(
+      title="Publication of Notice of Hearing Regarding Petition for Name Change - PC 50",
+      filename="publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50",
+      enabled=True,
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: publication_notice_of_hearing_pc50.addendum
+  docx template file: publication_of_notice_of_hearing_pc50_attachment.docx
+---
+id: pc 50 overflow handling
+code: |
+  publication_notice_of_hearing_pc50.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].overflow_trigger = 5
+  publication_notice_of_hearing_pc50.overflow_fields.gathered = True
+---
+attachment:
+  - name: Publication of Notice of Hearing Regarding Petition for Name Change - PC 50
+    filename: publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50
+    variable name: publication_notice_of_hearing_pc50[i]
+    pdf template file: publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - noncustodial_parent_names: |
+          % if not publication_is_ok and petitioner_is_minor and not emancipated_minor and any(parent.is_alive and not parent.has_legal_custody and (parent.agrees_to_name_change or parent.whereabouts_known) for parent in (minor_parent_one, minor_parent_two)):
+          ${ "" }
+          % elif not publication_is_ok and change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and (children_other_parent.agrees_to_name_change or children_other_parent.whereabouts_known):
+          ${ "" }
+          % elif petitioner_is_minor and not emancipated_minor:
+          ${ comma_and_list([parent.name.full(middle="full") for parent in (minor_parent_one, minor_parent_two) if parent.is_alive and not parent.whereabouts_known]) }
+          % elif change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and children_other_parent.is_alive and not children_other_parent.whereabouts_known:
+          ${ children_other_parent.name.full(middle="full") }
+          % endif
+      - petitioners_name: ${ users[0].name.full(middle="full") }
+      - current_name_1: ${ "See 1 in Attachment" if publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() else (people_changing_names[0].name.full(middle="full") if len(people_changing_names) > 0 else "") }
+      - proposed_name_1: ${ people_changing_names[0].new_name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 0 else "" }
+      - current_name_2: ${ people_changing_names[1].name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 1 else "" }
+      - proposed_name_2: ${ people_changing_names[1].new_name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 1 else "" }
+      - current_name_3: ${ people_changing_names[2].name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 2 else "" }
+      - proposed_name_3: ${ people_changing_names[2].new_name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 2 else "" }
+      - current_name_4: ${ people_changing_names[3].name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 3 else "" }
+      - proposed_name_4: ${ people_changing_names[3].new_name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 3 else "" }
+      - current_name_5: ${ people_changing_names[4].name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 4 else "" }
+      - proposed_name_5: ${ people_changing_names[4].new_name.full(middle="full") if not publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 4 else "" }
+---
+# --------------------------------------------------------------------
+## Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c
+# --------------------------------------------------------------------
+---
+objects:
+  - publication_notice_of_hearing_noncustodial_parent_pc50c: ALDocument.using(
+      title="Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c",
+      filename="publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c",
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: publication_notice_of_hearing_noncustodial_parent_pc50c.addendum
+  docx template file: publication_of_notice_of_hearing_pc50c_attachment.docx
+---
+id: pc 50c overflow handling
+code: |
+  publication_notice_of_hearing_noncustodial_parent_pc50c.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_hearing_noncustodial_parent_pc50c.overflow_fields.gathered = True
+---
+attachment:
+  - name: Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c
+    filename: publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c
+    variable name: publication_notice_of_hearing_noncustodial_parent_pc50c[i]
+    pdf template file: publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c.pdf
+    editable: False
+    skip undefined: False
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - noncustodial_parent_names: >-
+          ${ comma_and_list([parent.name.full(middle="full") for parent in pc50c_notice_parents]) }
+      - petitioners_name: ${ users[0].name.full(middle="full") }
+---
+# --------------------------------------------------------------------
+## Publication of Notice of Proceeding for Name Change - PC 50d
+# --------------------------------------------------------------------
+---
+objects:
+  - publication_notice_of_proceeding_pc50d: ALDocument.using(
+      title="Publication of Notice of Proceeding for Name Change - PC 50d",
+      filename="publication_of_notice_of_proceeding_for_name_change_pc50d",
+      enabled=True,
+      has_addendum=True
+      )
+---
+attachment:
+  variable name: publication_notice_of_proceeding_pc50d.addendum
+  docx template file: publication_of_notice_of_proceeding_pc50d_attachment.docx
+---
+id: pc 50d overflow handling
+code: |
+  publication_notice_of_proceeding_pc50d.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].overflow_trigger = 3
+  publication_notice_of_proceeding_pc50d.overflow_fields.gathered = True
+---
+attachment:
+  - name: Publication of Notice of Proceeding for Name Change - PC 50d
+    filename: publication_of_notice_of_proceeding_for_name_change_pc50d
+    variable name: publication_notice_of_proceeding_pc50d[i]
+    pdf template file: publication_of_notice_of_proceeding_for_name_change_pc50d.pdf
+    editable: False
+    skip undefined: True
+    fields:
+      - trial_court: ${ the_court.number }
+      - trial_court_county: ${ the_court.address.county.upper() }
+      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
+      - trial_court_phone_number: ${ the_court.phone }
+      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
+      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - petitioners_name: ${ users[0].name.full(middle="full") }
+      - current_name_1: ${ "See 1 in Attachment" if publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() else (people_changing_names[0].name.full(middle="full") if len(people_changing_names) > 0 else "") }
+      - proposed_name_1: ${ people_changing_names[0].new_name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 0 else "" }
+      - current_name_2: ${ people_changing_names[1].name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 1 else "" }
+      - proposed_name_2: ${ people_changing_names[1].new_name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 1 else "" }
+      - current_name_3: ${ people_changing_names[2].name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 2 else "" }
+      - proposed_name_3: ${ people_changing_names[2].new_name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 2 else "" }
