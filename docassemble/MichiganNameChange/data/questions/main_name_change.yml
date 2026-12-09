@@ -2,6 +2,7 @@
 include:
   - docassemble.AssemblyLine:assembly_line.yml
   - docassemble.mlhframework:mlh_interview_framework.yml
+  - documents.yml
 ---
 modules:
   - docassemble.ALToolbox.ThreePartsDate
@@ -31,71 +32,6 @@ sections:
   - signpost_done: "Get Your Forms"
   - review_full: "✎ <u>Review / Edit</u>"
 ---
-# add survey info when time
-code: |
-  survey_link_url_only = "#"
----
-template: survey_embed_script
-content: |
-  <script>
-  </script>
----
-# set intro landing screen variables
-code: |
-  MLH_form_type = "forms"
-  MLH_time_min = 20
-  MLH_time_max = 30
----
-# set e-signature support
-# need to add logic for new forms if they don't support e-signature
-# PC51 and PC51c both support e-sign by petitioner
-code: |
-  MLH_esign_supported = True
----
-# set form type
-code: |
-  al_form_type = 'starts_case'
----
-# for framework court loader logic
-code: |
-  filing_court = "circuit_only"
-  ottawa_circuit_location = "Grand Haven"
----
-objects:
-  - users: ALPeopleList.using(
-      there_are_any=True,
-      there_is_another=False,
-      target_number=1
-      )
-  - spouse: ALIndividual
-  - other_parent: ALIndividual
-  - minor_parent_one: ALIndividual
-  - minor_parent_two: ALIndividual
-  - minor_guardian: ALIndividual
-  - children: ALPeopleList.using(
-      ask_number=True,
-      complete_attribute="name_change_complete"
-      )
-  - prior_family_cases: DAList.using(
-      ask_number=False,
-      complete_attribute="complete",
-      object_type=DAObject
-      )
-  - criminal_records: DAList.using(
-      ask_number=False,
-      complete_attribute="complete",
-      object_type=DAObject
-      )
-  - publication_incidents: DAList.using(
-      ask_number=False,
-      complete_attribute="complete",
-      object_type=DAObject
-      )
----
-generic object: ALIndividual
-objects:
-  - x.new_name: IndividualName
----
 id: interview_order_name_change
 mandatory: True
 scan for variables: False
@@ -122,130 +58,190 @@ code: |
   nav.set_section("signpost_user")
   users.gather()
   users[0].birthdate
+  
+  # Handle an unemancipated minor petitioner (gather parent/guardian information/consent status)
+  # Skip rest of parent questions if that parent is deceased
+  # Kickouts: if a living parent’s required consent is missing, no consent exception applies, or a consenting parent’s address is unknown
+  if petitioner_is_minor:
+    if users[0].age_in_years() < 14:
+      petitioner_under_14_kickout
+    else:
+      emancipated_minor
+      if not emancipated_minor:
+        parent_reference_terms
 
-  if users[0].age_in_years() < 14:
-    petitioner_under_14_kickout
-  elif petitioner_is_minor:
-    minor_emancipation_complete
-    if not emancipated_minor:
-      minor_parent_one
-      minor_parent_two
-      minor_parent_labels_complete
-      minor_parent_one.name.first
-      minor_parent_one.minor_name_change_information_complete
-      if minor_parent_one.is_alive and minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change:
-        minor_custodial_parent_disagrees_kickout
-      if minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and not minor_parent_one.consent_exception_applies:
-        minor_no_parental_consent_exception_kickout
-      minor_parent_two.name.first
-      minor_parent_two.minor_name_change_information_complete
-      if minor_parent_two.is_alive and minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change:
-        minor_custodial_parent_disagrees_kickout
-      if minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and not minor_parent_two.consent_exception_applies:
-        minor_no_parental_consent_exception_kickout
-      if not (minor_parent_one.is_alive and minor_parent_one.has_legal_custody) and not (minor_parent_two.is_alive and minor_parent_two.has_legal_custody):
-        minor_guardian.name.first
-        minor_guardian_agrees_to_name_change
-        if not minor_guardian_agrees_to_name_change:
-          minor_guardian_disagrees_kickout
-      minor_first_signing_parent
+        # Parent 1
+        minor_parent_one.name.first
+        minor_parent_one.is_alive
+  
+        if minor_parent_one.is_alive:
+  
+          if minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change:
+            minor_custodial_parent_disagrees_kickout
+          elif not minor_parent_one.agrees_to_name_change and not minor_parent_one.consent_exception_applies:
+            minor_no_parental_consent_exception_kickout
+          if minor_parent_one.agrees_to_name_change and not minor_parent_one.whereabouts_known:
+            minor_consenting_parent_address_unknown_kickout
 
+          if minor_parent_one.whereabouts_known:
+            minor_parent_one.address.address
+            minor_parent_one.phone_number
+
+        # Parent 2
+        minor_parent_two.name.first
+        minor_parent_two.is_alive
+
+        if minor_parent_two.is_alive:
+
+          if minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change:
+            minor_custodial_parent_disagrees_kickout
+          elif not minor_parent_two.agrees_to_name_change and not minor_parent_two.consent_exception_applies:
+            minor_no_parental_consent_exception_kickout
+          if minor_parent_two.agrees_to_name_change and not minor_parent_two.whereabouts_known:
+            minor_consenting_parent_address_unknown_kickout
+
+          if minor_parent_two.whereabouts_known:
+            minor_parent_two.address.address
+            minor_parent_two.phone_number
+
+        # Ask about a guardian if no living parent has legal custody.
+        if ((not minor_parent_one.is_alive or not minor_parent_one.has_legal_custody) and (not minor_parent_two.is_alive or not minor_parent_two.has_legal_custody)):
+          minor_guardian.name.first
+          minor_guardian_agrees_to_name_change
+          if minor_guardian_agrees_to_name_change:
+            minor_guardian.address.address
+            minor_guardian.phone_number
+          else:
+            minor_guardian_disagrees_kickout
+  
+      # Match LHI by asking for the reason after the new name.
+      users[0].new_name.first
+      if not emancipated_minor:
+        reason_for_name_change
+      change_petitioner_name
+    
+  # Gather petitioner's contact info (all ages/filing statuses)
   users[0].address.address
   users[0].phone_number
 
-  if petitioner_is_minor:
-    minor_name_change_setup_complete
-  else:
-    name_change_targets_complete
-  if not petitioner_is_minor and name_change_target_group == "adults" and adult_name_change == "myself" and pending_divorce_case and divorce_name_change_path == "divorce":
-    divorce_name_change_kickout
+  # Handle an adult petitioner
+  if not petitioner_is_minor:
 
-  if change_petitioner_name:
-    users[0].new_name.first
+    name_change_target_group
 
-  if change_spouse_name:
-    nav.set_section("signpost_spouse")
-    spouse.name.first
-    spouse.birthdate
-    spouse.phone_number
-    spouse_address_same_as_user
-    spouse.new_name.first
-    if not spouse_address_same_as_user:
-      spouse.address.address
+    if (
+      name_change_target_group == "adults"
+      and adults_changing_name == "myself"
+      and pending_divorce_case
+      and divorce_name_change_path == "divorce"
+    ):
+      divorce_name_change_kickout
 
-  if change_children_names:
-    nav.set_section("signpost_children")
-    if petitioner_relationship_to_children == "guardian":
-      minor_parent_one
-      minor_parent_two
-      guardian_parent_labels_complete
-      minor_parent_one.guardian_name_change_information_complete
-      if not minor_parent_one.is_alive:
-        minor_parent_one.name.first
-      if minor_parent_one.is_alive:
-        if minor_parent_one.legally_incompetent_status == "yes":
+    if change_petitioner_name:
+      users[0].new_name.first
+
+    if change_spouse_name:
+      nav.set_section("signpost_spouse")
+      spouse.name.first
+      spouse.birthdate
+      spouse.phone_number
+      spouse_address_same_as_user
+      spouse.new_name.first
+      if not spouse_address_same_as_user:
+        spouse.address.address
+
+    if change_children_names:
+      nav.set_section("signpost_children")
+
+      # Handle guardian-petitioner
+      if petitioner_relationship_to_children == "guardian":
+        parent_reference_terms
+
+        # Stop if either parent is alive. Competency determines which message to show.
+        if not minor_parent_one.is_alive:
+          minor_parent_one.name.first
+        elif minor_parent_one.legally_incompetent_status == "yes":
           guardian_legally_incompetent_parent_kickout
-        else:
+        elif minor_parent_one.legally_incompetent_status in ("no", "unknown"):
           guardian_living_parent_kickout
-      minor_parent_two.guardian_name_change_information_complete
-      if not minor_parent_two.is_alive:
-        minor_parent_two.name.first
-      if minor_parent_two.is_alive:
-        if minor_parent_two.legally_incompetent_status == "yes":
+
+        if not minor_parent_two.is_alive:
+          minor_parent_two.name.first
+        elif minor_parent_two.legally_incompetent_status == "yes":
           guardian_legally_incompetent_parent_kickout
-        else:
+        elif minor_parent_two.legally_incompetent_status in ("no", "unknown"):
           guardian_living_parent_kickout
-    children_part_one_complete
-    if petitioner_relationship_to_children == "biological":
-      if not petitioner_has_legal_custody_of_all_children:
-        children_legal_custody_kickout
-      if not children_have_same_other_parent:
-        children_different_parents_kickout
-      if not spouse_is_other_parent:
-        other_parent.name.first
-      children_other_parent
-      children_other_parent_questions_needed
-      if children_other_parent_questions_needed:
-        children_part_two
-      if children_other_parent.is_alive and children_other_parent.has_joint_legal_custody and not children_other_parent.whereabouts_known:
-        custodial_parent_whereabouts_unknown_kickout
-      if children_other_parent.is_alive and children_other_parent.has_joint_legal_custody and not children_other_parent.joins_child_name_change_request and not children_other_parent.agrees_to_name_change:
-        joint_custody_parent_disagrees_kickout
-      if children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and not children_other_parent.agrees_to_name_change and not (children_other_parent.failed_contact_two_years or children_other_parent.abuse_conviction or children_other_parent.murder_conviction):
-        no_parental_consent_exception_kickout
-      if not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known:
-        other_parent_address_same_as_user
-        if not other_parent_address_same_as_user:
-          children_other_parent.address.address
+  
+        children.target_number
+
+      # Handle biological parent-petitioner
+      if petitioner_relationship_to_children == "biological":
+
+        if not petitioner_has_legal_custody_of_all_children:
+          children_legal_custody_kickout
+        if not children_have_same_other_parent:
+          children_different_parents_kickout
+
+        # Gather other parent info only if spouse is not the other parent or spouse's name is not being changed
+        children_other_parent_questions_needed
+        if children_other_parent_questions_needed:
+          other_parent.name.first
+          children_other_parent.is_alive
+
+          # Other parent kickouts
+          if children_other_parent.is_alive and children_other_parent.has_joint_legal_custody and not children_other_parent.whereabouts_known:
+            custodial_parent_whereabouts_unknown_kickout
+          if children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.has_joint_legal_custody and not children_other_parent.joins_child_name_change_request and not children_other_parent.agrees_to_name_change:
+            joint_custody_parent_disagrees_kickout
+          if children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and not children_other_parent.agrees_to_name_change and not children_other_parent.consent_exception_applies:
+            no_parental_consent_exception_kickout
+
+      children.gather()
+
+      if petitioner_relationship_to_children == "biological" and children_other_parent_questions_needed and other_parent.is_alive and other_parent.whereabouts_known:
+        other_parent.address_same_as_user
+        if not other_parent.address_same_as_user:
+          other_parent.address.address
         other_parent.phone_number
-  if change_children_names:
-    children.target_number
-    children.gather()
 
   nav.set_section("signpost_case")
   prior_family_cases.gather()
 
-  people_changing_names
-  criminal_record_subject_choices
-  criminal_record_selection_complete
+  if len(people_changing_names) == 1:
+    single_person_has_criminal_record
+  else:
+    people_with_criminal_records
   criminal_records.gather()
 
   birth_certificate_option
+
   publication_is_ok
   if not publication_is_ok:
-    reasons_not_to_publish_complete
+    why_not_publish
     if why_not_publish["danger"]:
-      publication_danger_complete
+      publication_danger_who
       if publication_incidents.there_are_any:
         publication_incidents.gather()
       if publication_danger_reasons["gender_identity"]:
-        danger_gender_statement_complete
+        danger_gender_statement_choice
     if why_not_publish["discrimination"]:
-      discrimination_complete
-      if ("gender_identity" in discrimination_reason_values):
-        discrimination_gender_statement_complete
-  if not publication_is_ok:
+      discrimination_who
+      if discrimination_reasons["gender_identity"]:
+        discrimination_gender_statement_choice
     no_publication_and_basis_of_fear_details_value
+
+  # Load value of these so that they populate forms as expected
+  current_names_caption_two_line_overflow
+  petition_petitioner_criminal_records
+  petition_birth_certificate_names
+  minor_consent_people
+  proof_of_service_needed
+  if petitioner_is_minor and not emancipated_minor:
+    minor_first_signing_parent
+  if not publication_is_ok:
+    pc50c_notice_parents
+  for waiver_parent in parent_waiver_people:
+    waiver_parent.pc561_attachment_numbers
 
   nav.set_section("signpost_sign")
   MLH_standard_outro_pages
@@ -253,29 +249,66 @@ code: |
   nav.set_section("signpost_done")
   MLH_download
 ---
-id: initialize criminal record choices
+# Add survey info when time
 code: |
-  criminal_record_subject_choices = []
-  criminal_record_subject_labels = {}
+  survey_link_url_only = "#"
+---
+template: survey_embed_script
+content: |
+  <script>
+  </script>
+---
+# Set MLH framework variables
+code: |
+  MLH_form_type = "forms"
+  
+  MLH_time_min = 20
+  MLH_time_max = 30
+  
+  MLH_esign_supported = True
 
-  if change_petitioner_name:
-    criminal_record_subject_choices.append(
-      {"petitioner": users[0].name.full(middle="full")}
-    )
-    criminal_record_subject_labels["petitioner"] = users[0].name.full(middle="full")
-
-  if change_spouse_name:
-    criminal_record_subject_choices.append(
-      {"spouse": spouse.name.full(middle="full")}
-    )
-    criminal_record_subject_labels["spouse"] = spouse.name.full(middle="full")
-
-  if change_children_names:
-    criminal_record_subject_choices.append(
-      {"minor_child": "A minor child"}
-    )
-    criminal_record_subject_labels["minor_child"] = "a minor child"
-
+  al_form_type = 'starts_case'
+---
+# For framework court loader logic
+code: |
+  filing_court = "circuit_only"
+  ottawa_circuit_location = "Grand Haven"
+---
+objects:
+  - users: ALPeopleList.using(
+      there_are_any=True,
+      there_is_another=False,
+      target_number=1
+      )
+  - spouse: ALIndividual
+  - other_parent: ALIndividual
+  - minor_parent_one: ALIndividual
+  - minor_parent_two: ALIndividual
+  - minor_guardian: ALIndividual
+  - children: ALPeopleList.using(
+      ask_number=True,
+      minimum_number=1,
+      complete_attribute="name_change_complete"
+      )
+  - prior_family_cases: DAList.using(
+      ask_number=False,
+      complete_attribute="complete",
+      object_type=DAObject
+      )
+  - criminal_records: DAList.using(
+      ask_number=False,
+      complete_attribute="complete",
+      object_type=DAObject
+      )
+  - publication_incidents: DAList.using(
+      ask_number=False,
+      complete_attribute="complete",
+      object_type=DAObject
+      )
+---
+generic object: ALIndividual
+objects:
+  - x.new_name: IndividualName
 ---
 id: residence requirement
 question: |
@@ -371,8 +404,7 @@ question: |
   What is your current legal name?
 subquestion: |
   ${ collapse_template(minor_name_change_help_template) }
-  ${ collapse_template(children_name_change_help) }
-  ${ collapse_template(adult_name_change_help) }
+  ${ collapse_template(adult_petitioner_name_help) }
 fields:
   - code: |
       users[0].name_fields(
@@ -382,21 +414,18 @@ fields:
 ---
 template: minor_name_change_help_template
 subject: |
-  What if I am a minor changing my name?
+  What if I am under age 18?
 content: |
-  For children and teens under age 18. If you are 13 or younger, you must have a parent or guardian file for you, and their information should go on this screen. If you are 14 or older, you can enter your own information here and continue.
+  * If you are 13 or younger, you must have a parent or guardian file for you, and their information should go on this screen. 
+  * If you are 14 or older, you can enter your own information here.
 ---
-template: children_name_change_help
+template: adult_petitioner_name_help
 subject: |
-  What if I am changing my child's name?
+  What if the name change is for my minor child or for multiple family members?
 content: |
-  If you are a parent asking to change the name of your minor child, enter **your** information here even if your name is not changing. You will enter the child's information later.
----
-template: adult_name_change_help
-subject: |
-  What if I am an adult changing my name?
-content: |
-  If you are an adult asking to change your own name, enter your information here. If your spouse or children are also changing their name, you will enter their information later.
+  If you are an adult changing your name, **enter your information** here. If your spouse or children are also changing their name, you will enter their information later.
+
+  If you are a parent asking to change the name of your minor child, **enter your information** here even if your name is not changing. You will enter the child’s information later.
 ---
 id: petitioner birthdate
 question: |
@@ -406,16 +435,20 @@ fields:
     datatype: ThreePartsDate
 ---
 id: calculate petitioner age
+depends on:
+  - users[0].birthdate
 code: |
   petitioner_is_minor = users[0].age_in_years() < 18
-  if not petitioner_is_minor:
-    emancipated_minor = False
 ---
+# Need to decide what version of kickout language to go with.
 id: petitioner under 14 kickout
 event: petitioner_under_14_kickout
 question: |
-  This tool is not right for you
+  We're sorry, this tool is not right for you.
 subquestion: |
+  # original line from hotdocs:
+  A judge will not approve your proposed name change if you are younger than 14 years old.
+  # line AI came up with:
   If you are 13 or younger, a parent or legal guardian must file the name change petition for you.
 
   If you think you made a mistake, tap **Undo** and change your date of birth.
@@ -427,9 +460,6 @@ action buttons:
     icon: right-from-bracket
 ---
 id: minor emancipation status
-continue button field: minor_emancipation_complete
-undefine:
-  - emancipated_minor
 question: |
   You Are Under 18
 fields:
@@ -445,50 +475,34 @@ fields:
 
       If your noncustodial parent objects to your proposed name change, the court may still approve it if:
 
-      * That parent failed to provide you with substantial support for the last two years, and that parent has not had substantial contact with you in the last two years; **OR**
+      * That parent failed to provide you with substantial support for the last two years, and that parent has not had substantial contact with you in the last two years; OR
       * That parent has been convicted of child abuse or a sexual assault crime and you or one of your siblings was the victim.
 
-      If both of your parents are deceased, your legal guardian must consent to your name change. You must submit letters of guardianship with your Petition for Name Change.
+      If both of your parents are deceased, your legal guardian must consent to your name change. You must submit letters of guardianship with your **Petition for Name Change**.
     show if:
       variable: emancipated_minor
       is: False
 ---
-id: minor parent labels
-continue button field: minor_parent_labels_complete
+id: parent labels
 question: |
-  Your parents
-fields:
-  - How should we refer to your parents?: minor_parent_terms
-    input type: radio
-    choices:
-      - Mother / Father: mother_father
-      - First Parent / Second Parent: first_second
-  - note: |
-      The answer to this question only affects the language used in this tool. It will not affect your forms in any way.
-validation code: |
-  if minor_parent_terms == "mother_father":
-    minor_parent_one.relationship_label = "mother"
-    minor_parent_two.relationship_label = "father"
-  else:
-    minor_parent_one.relationship_label = "first parent"
-    minor_parent_two.relationship_label = "second parent"
----
-id: guardian parent labels
-continue button field: guardian_parent_labels_complete
-question: |
-  Parent Information
+  ${ "Your parents" if petitioner_is_minor else "Parent Information" }
 fields:
   - label: |
-      How should we refer to the child(ren)'s parents?
-    field: guardian_parent_terms
+      How should we refer to ${ "your parents" if petitioner_is_minor else "the child(ren)'s parents" }?
+    field: parent_reference_terms
     input type: radio
     choices:
       - Mother / Father: mother_father
       - First Parent / Second Parent: first_second
   - note: |
       The answer to this question only affects the language used in this tool. It will not affect your forms in any way.
-validation code: |
-  if guardian_parent_terms == "mother_father":
+---
+# Use the selected parent labels in interview questions.
+id: parent relationship labels
+depends on:
+  - parent_reference_terms
+code: |
+  if parent_reference_terms == "mother_father":
     minor_parent_one.relationship_label = "mother"
     minor_parent_two.relationship_label = "father"
   else:
@@ -496,8 +510,7 @@ validation code: |
     minor_parent_two.relationship_label = "second parent"
 ---
 generic object: ALIndividual
-id: guardian parent information
-continue button field: x.guardian_name_change_information_complete
+id: guardian-petitioner parent information
 question: |
   ${ x.relationship_label.capitalize() } Information
 fields:
@@ -520,7 +533,9 @@ fields:
     js show if: |
       val("x.is_alive") && (val("x.legally_incompetent_status") === "no" || val("x.legally_incompetent_status") === "unknown")
 ---
-id: guardian living parent kickout
+# Living parent kickout for guardian petitioner -- wording should probably be reconsidered since we also don't allow them to continue with a living legally incompetent parent either
+# Currently matches LHI behavior/wording
+id: guardian-petitioner living parent kickout
 event: guardian_living_parent_kickout
 question: |
   This tool is not right for you
@@ -535,7 +550,7 @@ action buttons:
     color: danger
     icon: right-from-bracket
 ---
-id: guardian legally incompetent parent kickout
+id: guardian-petitioner legally incompetent parent kickout
 event: guardian_legally_incompetent_parent_kickout
 question: |
   This tool is not right for you
@@ -552,7 +567,7 @@ action buttons:
 ---
 template: minor_legal_custody_help
 subject: |
-  What does “legal custody” mean?
+  What does “**legal custody**” mean?
 content: |
   A parent with legal custody has authority to make big decisions for you, like where you will go to school and consenting to medical treatment. This could be one of your parents (“sole” legal custody) or both parents (“joint” legal custody). A parent can have legal custody even if they do not have physical custody.
 
@@ -602,112 +617,170 @@ fields:
         show_suffix=True
       )
 ---
+# This question is skipped when spouse is the other parent since they are alive and their consent is assumed (matches LHI behavior)
+# The minor-petitioner and adult-petitioner versions collect different custody answers
 generic object: ALIndividual
-id: minor parent information
-continue button field: x.minor_name_change_information_complete
-undefine:
-  - x.is_alive
-  - x.whereabouts_known
-  - x.has_legal_custody
-  - x.agrees_to_name_change
-  - x.failed_contact_two_years
-  - x.support_failure_type
-  - x.abuse_conviction
-  - x.murder_conviction
+id: parent information
+depends on:
+  - petitioner_is_minor
 question: |
+  % if petitioner_is_minor:
   ${ x.name.first }'s Information
+  % else:
+  Changing Your Children's Names, Part 2
+  % endif
+subquestion: |
+  % if not petitioner_is_minor:
+  **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please return to **Michigan Legal Help** and read the [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name) article.
+  % endif
 fields:
   - Is ${ x.name.first } still alive?: x.is_alive
     datatype: yesnoradio
   - Do you know where ${ x.name.first } lives?: x.whereabouts_known
     datatype: yesnoradio
     js show if: |
-      val("x.is_alive")
+      val("x.is_alive") === true
   - Does ${ x.name.first } have legal custody of you? This could be joint legal custody or sole legal custody.: x.has_legal_custody
     datatype: yesnoradio
+    show if:
+      code: petitioner_is_minor
     js show if: |
-      val("x.is_alive")
+      val("x.is_alive") === true && (val("x.whereabouts_known") === true || val("x.whereabouts_known") === false)
   - note: |
       ${ collapse_template(minor_legal_custody_help) }
+    show if:
+      code: petitioner_is_minor
     js show if: |
-      val("x.is_alive")
+      val("x.is_alive") === true && (val("x.whereabouts_known") === true || val("x.whereabouts_known") === false)
+  - Does ${ x.name.first } have joint legal custody of the ${ "child" if petitioner_is_minor or children.target_number == 1 else "children" }?: x.has_joint_legal_custody
+    datatype: yesnoradio
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && (val("x.whereabouts_known") === true || val("x.whereabouts_known") === false)
+  - Is ${ x.name.first } also asking the judge to change your ${ "child's name" if petitioner_is_minor or children.target_number == 1 else "children's names" }?: x.joins_child_name_change_request
+    datatype: yesnoradio
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && val("x.whereabouts_known") === true && val("x.has_joint_legal_custody") === true
   - label: |
       Does ${ x.name.first } agree to the name change?
 
       *Pick “Yes” only if ${ x.name.first } is willing to sign forms consenting to the change.*
     field: x.agrees_to_name_change
     datatype: yesnoradio
+    show if:
+      code: petitioner_is_minor
     js show if: |
-      val("x.is_alive")
+      val("x.is_alive") === true && (val("x.whereabouts_known") === true || val("x.whereabouts_known") === false) && (val("x.has_legal_custody") === true || val("x.has_legal_custody") === false)
+  - Does ${ x.name.first } agree with the name change?: x.agrees_to_name_change
+    datatype: yesnoradio
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && (val("x.has_joint_legal_custody") === false || (val("x.whereabouts_known") === true && val("x.has_joint_legal_custody") === true && val("x.joins_child_name_change_request") === false))
   - note: |
       **Sorry, this tool is not right for you. A parent with legal custody must agree to a child's name change.**
+    show if:
+      code: petitioner_is_minor
     js show if: |
-      val("x.is_alive") && val("x.has_legal_custody") && val("x.agrees_to_name_change") === false
-  - Has ${ x.name.first } failed to visit, contact, or communicate with you for the last two years?: x.failed_contact_two_years
+      val("x.is_alive") === true && val("x.has_legal_custody") === true && val("x.agrees_to_name_change") === false
+  - note: |
+      **We're sorry, this tool is not right for you. You cannot ask a judge to change the name of your child if your child's other parent has custody, but his or her whereabouts are unknown. You may want to contact a lawyer to help you with this matter. You can use the [Guide to Legal Help](https://michiganlegalhelp.org/guide-to-legal-help) on Michigan Legal Help to find a lawyer or a legal services office near you.**
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && val("x.whereabouts_known") === false && val("x.has_joint_legal_custody") === true
+  - note: |
+      **Sorry, this tool is not right for you. Both parents with joint legal custody must agree to the child's name change.**
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && val("x.whereabouts_known") === true && val("x.has_joint_legal_custody") === true && val("x.joins_child_name_change_request") === false && val("x.agrees_to_name_change") === false
+  - Has ${ x.name.first } failed to visit, contact, or communicate with ${ "you" if petitioner_is_minor else ("the child" if children.target_number == 1 else "the children") } for the last two years?: x.failed_contact_two_years
     datatype: yesnoradio
     js show if: |
-      val("x.is_alive") && val("x.has_legal_custody") === false && val("x.agrees_to_name_change") === false
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false
   - Select one: x.support_failure_type
     input type: radio
     choices:
       - "A support order has been entered and ${ x.name.first } has failed to substantially comply with the order for a period of two years": support_order
       - "A support order has not been entered and ${ x.name.first } has failed or neglected to provide support for two years": no_support_order
     js show if: |
-      val("x.is_alive") && val("x.has_legal_custody") === false && val("x.agrees_to_name_change") === false && val("x.failed_contact_two_years")
-  - Has ${ x.name.first } been convicted of child abuse, criminal sexual conduct, or assault with intent to commit criminal sexual conduct with you or a sibling as the victim?: x.abuse_conviction
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false && val("x.failed_contact_two_years") === true
+  - Has ${ x.name.first } been convicted of child abuse, criminal sexual conduct, or assault with intent to commit criminal sexual conduct with ${ "you or a sibling" if petitioner_is_minor else ("the child or a sibling of the child" if children.target_number == 1 else "the children or a sibling of the children") } as the victim?: x.abuse_conviction
     datatype: yesnoradio
     js show if: |
-      val("x.is_alive") && val("x.has_legal_custody") === false && val("x.agrees_to_name_change") === false
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false
   - note: |
       **Attach a copy of the judgment of sentence.**
     js show if: |
-      val("x.abuse_conviction")
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false && val("x.abuse_conviction") === true
   - Has ${ x.name.first } been convicted of first degree murder or second degree murder?: x.murder_conviction
     datatype: yesnoradio
     js show if: |
-      val("x.is_alive") && val("x.has_legal_custody") === false && val("x.agrees_to_name_change") === false
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false
   - note: |
       **Attach a copy of the judgment of murder sentence.**
     js show if: |
-      val("x.murder_conviction")
+      val("x.is_alive") === true && val("${ 'x.has_legal_custody' if petitioner_is_minor else 'x.has_joint_legal_custody' }") === false && val("x.agrees_to_name_change") === false && val("x.murder_conviction") === true
+  - note: |
+      **Sorry, Michigan law requires the agreement of both parents to change a minor's name except under limited circumstances. Based on your answers, none of these circumstances are present in your case.**
+    show if:
+      code: not petitioner_is_minor
+    js show if: |
+      val("x.is_alive") === true && val("x.has_joint_legal_custody") === false && val("x.agrees_to_name_change") === false && val("x.failed_contact_two_years") === false && val("x.abuse_conviction") === false && val("x.murder_conviction") === false
   - note: |
       **If ${ x.name.first } agrees to the name change, you need their current address for the paperwork.**
+    show if:
+      code: petitioner_is_minor
     js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change") && val("x.whereabouts_known") === false
-  - Street Address or P.O. Box: x.address.address
-    address autocomplete: True
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-  - Apartment, suite, floor, etc.: x.address.unit
-    required: False
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-  - City or town: x.address.city
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-  - State: x.address.state
-    code: |
-      states_list()
-    default: MI
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-  - Zip code: x.address.zip
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-  - Phone number: x.phone_number
-    datatype: al_international_phone
-    required: False
-    js show if: |
-      val("x.is_alive") && val("x.agrees_to_name_change")
-validation code: |
-  if x.is_alive and x.agrees_to_name_change:
-    x.address.country = "US"
+      val("x.is_alive") === true && val("x.agrees_to_name_change") === true && val("x.whereabouts_known") === false
+---
+# Determine whether a parental consent exception applies to any (non-petitioner) parent when the petitioner is a minor.
+generic object: ALIndividual
+id: minor petitioner parent consent exception
+if: petitioner_is_minor
+depends on:
+  - petitioner_is_minor
+  - x.is_alive
+  - x.has_legal_custody
+  - x.agrees_to_name_change
+  - x.failed_contact_two_years
+  - x.abuse_conviction
+  - x.murder_conviction
+code: |
   x.consent_exception_applies = (
     x.is_alive
     and not x.has_legal_custody
     and not x.agrees_to_name_change
     and (
-      (x.failed_contact_two_years and bool(x.support_failure_type))
+      x.failed_contact_two_years
+      or x.abuse_conviction
+      or x.murder_conviction
+    )
+  )
+---
+# Check whether an exception to the other biological parent's consent applies when an adult-petitioner is changing their child's name.
+generic object: ALIndividual
+id: other parent consent exception
+if: not petitioner_is_minor
+depends on:
+  - petitioner_is_minor
+  - x.is_alive
+  - x.has_joint_legal_custody
+  - x.agrees_to_name_change
+  - x.failed_contact_two_years
+  - x.abuse_conviction
+  - x.murder_conviction
+code: |
+  x.consent_exception_applies = (
+    x.is_alive
+    and not x.has_joint_legal_custody
+    and not x.agrees_to_name_change
+    and (
+      x.failed_contact_two_years
       or x.abuse_conviction
       or x.murder_conviction
     )
@@ -743,6 +816,21 @@ action buttons:
     color: danger
     icon: right-from-bracket
 ---
+id: minor consenting parent address unknown kickout
+event: minor_consenting_parent_address_unknown_kickout
+question: |
+  This tool is not right for you
+subquestion: |
+  You need the current address of every living parent who agrees to the name change. You cannot continue using this tool without that information.
+
+  If you think you made a mistake, tap **Undo** and change your answer.
+action buttons:
+  - label: Exit
+    action: https://michiganlegalhelp.org
+    new window: True
+    color: danger
+    icon: right-from-bracket
+---
 id: minor guardian name
 sets:
   - minor_guardian.name.first
@@ -760,34 +848,12 @@ fields:
         show_suffix=True
       )
 ---
-id: minor guardian consent and contact
+id: minor guardian consent
 question: |
   ${ minor_guardian.name.first }'s Information
 fields:
-  - Does ${ minor_guardian.name.first } agree to your name change and agree to sign the consent forms?: minor_guardian_agrees_to_name_change
+  - Does ${ minor_guardian.name.first } agree to your name change?: minor_guardian_agrees_to_name_change
     datatype: yesnoradio
-  - Street Address or P.O. Box: minor_guardian.address.address
-    address autocomplete: True
-    show if: minor_guardian_agrees_to_name_change
-  - Apartment, suite, floor, etc.: minor_guardian.address.unit
-    required: False
-    show if: minor_guardian_agrees_to_name_change
-  - City or town: minor_guardian.address.city
-    show if: minor_guardian_agrees_to_name_change
-  - State: minor_guardian.address.state
-    code: |
-      states_list()
-    default: MI
-    show if: minor_guardian_agrees_to_name_change
-  - Zip code: minor_guardian.address.zip
-    show if: minor_guardian_agrees_to_name_change
-  - Phone number: minor_guardian.phone_number
-    datatype: al_international_phone
-    required: False
-    show if: minor_guardian_agrees_to_name_change
-validation code: |
-  if minor_guardian_agrees_to_name_change:
-    minor_guardian.address.country = "US"
 ---
 id: minor guardian disagrees kickout
 event: minor_guardian_disagrees_kickout
@@ -802,55 +868,28 @@ action buttons:
     color: danger
     icon: right-from-bracket
 ---
-id: minor parent signers
+id: minor name change target flags
+if: petitioner_is_minor
+depends on:
+  - petitioner_is_minor
 code: |
-  if minor_parent_one.is_alive and minor_parent_one.has_legal_custody:
-    minor_first_signing_parent = minor_parent_one
-    minor_second_signing_parent = (
-      minor_parent_two if minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change else None
-    )
-  elif minor_parent_two.is_alive and minor_parent_two.has_legal_custody:
-    minor_first_signing_parent = minor_parent_two
-    minor_second_signing_parent = (
-      minor_parent_one if minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change else None
-    )
-  else:
-    minor_first_signing_parent = minor_guardian
-    minor_second_signing_parent = None
-  noncustodial_parents = [
-    parent for parent in (minor_parent_one, minor_parent_two)
-    if parent.is_alive and not parent.has_legal_custody
-  ]
-  minor_custody_exception_applies = (
-    any(not parent.agrees_to_name_change and parent.consent_exception_applies for parent in noncustodial_parents)
-    and not any(parent.agrees_to_name_change for parent in noncustodial_parents)
-  )
----
-id: minor name change setup
-code: |
-  minor_reason_for_name_change
   change_petitioner_name = True
+  # Must set these to False to avoid undefined variables during interview order and in PDFs.
   change_spouse_name = False
   change_children_names = False
-  children.there_are_any = False
-  spouse_address_same_as_user = False
-  pending_divorce_case = False
-  divorce_name_change_path = "separate"
-  reason_for_name_change = minor_reason_for_name_change
-  name_change_targets_complete = True
-  minor_name_change_setup_complete = True
 ---
 id: minor reason for name change
+if: petitioner_is_minor and not emancipated_minor
 question: |
   Why do you want to change your name?
 fields:
-  - 'In a brief sentence, say why you want this name change. For example: "I want to change my name because I want to take my stepfather’s name."': minor_reason_for_name_change
+  - 'In a brief sentence, say why you want this name change. For example: "I want to change my name because I want to take my stepfather’s name."': reason_for_name_change
     input type: area
-    rows: 3
-    maxlength: 500
+    rows: 2
+    maxlength: 100
 ---
 id: whose names are changing
-continue button field: name_change_targets_complete
+if: not petitioner_is_minor
 question: |
   Whose name is changing?
 fields:
@@ -860,7 +899,7 @@ fields:
       - Adults (yourself, your spouse): adults
       - Minor children: children
       - Both: both
-  - What adults are asking for a name change?: adult_name_change
+  - What adults are asking for a name change?: adults_changing_name
     input type: radio
     choices:
       - Me: myself
@@ -868,39 +907,39 @@ fields:
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "both"
   - note: |
-      You cannot apply to change **only** your spouse's name. If only your spouse is changing his or her name, your spouse should apply.
+      You cannot apply to change **only** your spouse's name. If only your spouse is changing their name, your spouse should apply.
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "both"
   - Do you have a divorce case currently pending?: pending_divorce_case
     datatype: yesnoradio
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself"
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself"
   - Who filed the divorce case?: divorce_filer
     input type: radio
     choices:
       - I did: petitioner
       - My spouse did: spouse
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself" && val("pending_divorce_case")
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself" && val("pending_divorce_case")
   - note: |
       A plaintiff in a divorce case (the party who files the case) can ask for a name change in their Complaint for Divorce IF they are a woman. (At this time Michigan law does not allow a man to change their name as part of a divorce.) Doing this in the divorce case would save you the time and money of starting a separate name change case.
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "petitioner"
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "petitioner"
   - note: |
       If you filed a Complaint for Divorce that did not include a request for a name change, you may be able to file an amended complaint to change it.
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "petitioner"
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "petitioner"
   - note: |
       A defendant in a divorce case can ask for a name change by filing a Counterclaim for Divorce IF they are a woman. (At this time Michigan law does not allow a man to change their name as part of a divorce.) This would save you the time and money of starting a separate name change case. You can prepare an Answer and Counterclaim using the [Do-It-Yourself Answer and Counterclaim for Divorce](https://michiganlegalhelp.org/resources/family/do-it-yourself-answer-and-counterclaim-divorce).
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "spouse"
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself" && val("pending_divorce_case") && val("divorce_filer") == "spouse"
   - Would you like to exit this tool now or continue and prepare a name change petition?: divorce_name_change_path
     input type: radio
     choices:
       - Exit and change my name through the divorce case.: divorce
       - Continue and file a separate Petition for Name Change.: separate
     js show if: |
-      val("name_change_target_group") == "adults" && val("adult_name_change") == "myself" && val("pending_divorce_case")
+      val("name_change_target_group") == "adults" && val("adults_changing_name") == "myself" && val("pending_divorce_case")
   - What is your relationship to the children?: petitioner_relationship_to_children
     input type: radio
     choices:
@@ -918,17 +957,39 @@ fields:
       val("name_change_target_group") == "children" && val("petitioner_relationship_to_children") == "guardian"
   - 'In a brief sentence, say why you want this name change. For example: "I want to change my name because I want to take my stepfather’s name."': reason_for_name_change
     input type: area
-    rows: 3
-    maxlength: 500
+    rows: 2
+    maxlength: 100
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "children" || val("name_change_target_group") == "both"
-validation code: |
+---
+id: set adult petitioner and children name change targets
+if: not petitioner_is_minor
+depends on:
+  - petitioner_is_minor
+  - name_change_target_group
+code: |
   change_petitioner_name = name_change_target_group in ("adults", "both")
-  change_spouse_name = change_petitioner_name and adult_name_change == "both"
   change_children_names = name_change_target_group in ("children", "both")
+
+  # The combined path treats the adult-petitioner as the children's parent.
   if name_change_target_group == "both":
     petitioner_relationship_to_children = "biological"
 ---
+id: set adult spouse name change target
+if: not petitioner_is_minor
+depends on:
+  - petitioner_is_minor
+  - name_change_target_group
+  - adults_changing_name
+code: |
+  change_spouse_name = (
+    name_change_target_group in ("adults", "both")
+    and adults_changing_name == "both"
+  )
+---
+id: set whether there are children changing names
+depends on:
+  - change_children_names
 code: |
   children.there_are_any = change_children_names
 ---
@@ -964,652 +1025,6 @@ fields:
     code: |
       name_suffix()
 ---
-generic object: DAList
-template: x.collapsed_table_template
-subject: |
-  So far, you have listed...
-content: |
-  ${ x.table.show(editable=False) }
----
-generic object: DAList
-template: x.question_text_table_template
-content: |
-  % if x.number_gathered() > 1:
-  ${ collapse_template(x.collapsed_table_template) }
-  % endif
----
-id: prior_family_cases.revisit
-question: |
-  Review prior family cases
-subquestion: |
-  ${ prior_family_cases.table }
-
-  ${ prior_family_cases.add_action(color="success", size="md") }
-continue button field: prior_family_cases.revisit
----
-id: prior family cases table
-table: prior_family_cases.table
-rows: prior_family_cases
-columns:
-  - State: row_item.state
-  - Case Number: row_item.docket_number
-  - Case name: row_item.title
-  - County: row_item.county
-edit:
-  - status
-delete buttons: True
-confirm: True
----
-id: prior family division circuit court cases
-question: |
-  Prior Family Division Circuit Court Cases
-subquestion: |
-  Are there any prior family division cases in Michigan?
-
-  This includes divorce, custody, child support, personal protection orders, paternity, termination of parental rights, child protective proceedings, juvenile guardianships, and juvenile delinquency proceedings.
-
-  This includes if someone was involved as a child in their parents’ divorce or custody case, even if it was many years ago.
-
-fields:
-  - Have any of the people whose names are changing ever been involved in a case in the family division of any circuit court in Michigan?: prior_family_cases.there_are_any
-    datatype: yesnoradio
-  - note: |
-      **You will enter information for any prior family division court cases on the next page.**
-    show if:
-      variable: prior_family_cases.there_are_any
-      is: True
----
-id: prior family cases there is another
-question: |
-  Add another prior case?
-subquestion: |
-  So far, you have listed&colon;
-
-  ${ prior_family_cases.table }
-fields:
-  - Do you have another family division court case to include?: prior_family_cases.there_is_another
-    datatype: yesnoradio
----
-id: prior family case gather logic
-code: |
-  prior_family_cases[i].status
-  prior_family_cases[i].complete = True
----
-id: prior family case information
-question: |
-  Enter the ${ capitalize(ordinal(i)) } Prior Case
-subquestion: |
-  ${ prior_family_cases.question_text_table_template }
-
-  *For each prior family division court case, fill out all of the the following:*
-fields:
-  - State: prior_family_cases[i].state
-    code: |
-      states_list()
-    default: MI
-  - County: prior_family_cases[i].county
-    code: |
-      court_list._load_courts()["address_county"].unique()
-    js show if: |
-      val("prior_family_cases[i].state") == "MI"
-  - County: prior_family_cases[i].county
-    js show if: |
-      val("prior_family_cases[i].state") !== "MI"
-  - Court Name: prior_family_cases[i].court
-    js show if: |
-      val("prior_family_cases[i].state") !== "MI"
-  - label: |
-      Case name
-      *(for example, Jones v. Smith or In re: Thomas)*
-    field: prior_family_cases[i].title
-  - Case number: prior_family_cases[i].docket_number
-  - label: |
-      Judge's *last* name
-    field: prior_family_cases[i].judge
-  - What is the status of this case?: prior_family_cases[i].status
-    datatype: radio
-    choices:
-      - It has ended and an order was made: ended_with_order
-      - It has ended but was dismissed by the court: dismissed
-      - It is active/pending but has been stayed by the court: stayed
-      - It is active/pending: pending
-  - Was there a custody or parenting time order in this case?: prior_family_cases[i].included_custody_PT_order
-    datatype: yesnoradio
-  - Is this order currently in effect?: prior_family_cases[i].has_current_custody_PT_order
-    datatype: yesnoradio
-    show if:
-      variable: prior_family_cases[i].included_custody_PT_order
-      is: True
-  - Is there a child support order in this case that is currently in effect?: prior_family_cases[i].has_child_support_order
-    datatype: yesnoradio
----
-id: criminal records
-question: |
-  Criminal Records
-subquestion: |
-  Does any person applying for a name change have a criminal record?
-
-  Having a criminal record doesn’t mean your request for name change will be automatically denied. However, the judge may decide to schedule a hearing to decide if you are asking to change your name for a fraudulent reason, such as wanting to escape your criminal history.
-
-  You must report any criminal records, including:
-
-  * open or closed criminal cases
-  * cases from out of state
-  * very old records, including juvenile records
-
-  If someone has a criminal record, select them below. Otherwise, the judge might think they are trying to hide something.
-fields:
-  - ${ "Do you have a criminal record?" if change_petitioner_name else "Does " + people_changing_names[0].name.full(middle="full") + " have a criminal record?" }: single_person_has_criminal_record
-    datatype: yesnoradio
-    show if:
-      code: |
-        len(people_changing_names) == 1
-  - label: |
-      Does any person listed here have a criminal record? (check all that apply)
-    field: people_with_criminal_records
-    datatype: checkboxes
-    code: |
-      criminal_record_subject_choices
-    none of the above: True
-    show if:
-      code: |
-        len(people_changing_names) > 1
-continue button field: criminal_record_selection_complete
-validation code: |
-  if len(people_changing_names) == 1:
-    people_with_criminal_records = DADict(
-      "people_with_criminal_records",
-      elements={"petitioner" if change_petitioner_name else "minor_child": single_person_has_criminal_record},
-      auto_gather=False
-    )
----
-code: |
-  criminal_record_selected_choices = [
-    {subject: criminal_record_subject_labels[subject]}
-    for subject in people_with_criminal_records.true_values()
-  ]
----
-code: |
-  criminal_records.there_are_any = bool(criminal_record_selected_choices)
----
-id: criminal record gather logic
-code: |
-  criminal_records[i].person
-  criminal_records[i].charge
-  criminal_records[i].date
-  criminal_records[i].complete = True
----
-id: criminal record information
-question: |
-  ${ capitalize(ordinal(i)) } Criminal Record
-subquestion: |
-  Enter the information about this criminal record.
-
-  ${ criminal_records.question_text_table_template }
-fields:
-  - Whose criminal record is this?: criminal_records[i].person
-    code: |
-      criminal_record_selected_choices
-  - Charge: criminal_records[i].charge
-    datatype: text
-  - Date of the charge: criminal_records[i].date
-    datatype: text
-    hint: Exact date or month/year
----
-id: criminal records there is another
-question: |
-  Add another criminal record?
-subquestion: |
-  Add every criminal record for each person whose name is changing.
-
-  So far, you have listed&colon;
-
-  ${ criminal_records.table }
-fields:
-  - Do you have another criminal record to include?: criminal_records.there_is_another
-    datatype: yesnoradio
----
-id: criminal records table
-table: criminal_records.table
-rows: criminal_records
-columns:
-  - Person: |
-      "A minor child" if row_item.person == "minor_child" else criminal_record_subject_labels[row_item.person]
-  - Charge: row_item.charge
-  - Date: row_item.date
-edit:
-  - charge
-delete buttons: True
-confirm: True
----
-id: birth certificate request
-question: |
-  Birth Certificate Request
-subquestion: |
-  There are two options for updating a birth certificate after a name change:
-
-  * **Option 1:** The new name can be added to the birth certificate, **along with the old name**; OR
-  * **Option 2:** A new birth certificate can be created with **only the new name**, and the original birth certificate can be sealed (hidden).
-
-  You must decide now which option you want. It will be hard to change this decision after the name change is final.
-fields:
-  - Do you want a new birth certificate with **only** ${ "your" if change_petitioner_name else "your child’s" } new name on it (Option 2)?: single_person_new_birth_certificate
-    datatype: yesnoradio
-    show if:
-      code: |
-        len(people_changing_names) == 1
-  - Do you want new birth certificates with **only new names** on them for anyone (Option 2)?: birth_certificate_option
-    input type: radio
-    choices:
-      - Yes: option_two
-      - No, it’s fine to have the new names **AND** old names on all of the birth certificates.: option_one
-    show if:
-      code: |
-        len(people_changing_names) > 1
-  - label: |
-      I want a new birth certificate with **only** the new name **(Option 2)** for the following people: (check all that apply)
-    field: people_for_sealed_birth_certificate
-    datatype: object_checkboxes
-    choices: people_changing_names
-    object labeler: |
-      lambda person: person.name.full(middle="full")
-    none of the above: False
-    js show if: |
-      ${ "true" if len(people_changing_names) > 1 else "false" } && val("birth_certificate_option") == "option_two"
-    note: |
-      If you **don’t** select someone, they will get **Option 1**, and both their old and new name will be on the updated birth certificate.
-  - note: |
-      **NOTE:** For either option, getting a final name change order does **not** automatically update the birth certificate.
-
-      If you want to update a birth certificate and get a copy, you will need to record the name change with the Michigan Vital Records Changes department. You have to wait until the name change is final to update a birth certificate. If you want to learn more now, visit the state website [Correct A Birth Record](https://www.michigan.gov/mdhhs/doing-business/vitalrecords/additonal-information/correct-a-birth-record).
----
-if: len(people_changing_names) == 1
-code: |
-  birth_certificate_option = "option_two" if single_person_new_birth_certificate else "option_one"
-  people_for_sealed_birth_certificate = [people_changing_names[0]] if single_person_new_birth_certificate else []
----
-id: publication notice
-question: |
-  Notice of Name Change
-subquestion: |
-  In most cases, you have to publish notice of name change hearings. Notice is usually published in special legal newspapers.
-
-  You can ask the judge **not** to publish notice of the name change if publishing would:
-
-  * put you or someone else in danger;
-  * put you or someone else at risk of discrimination; or
-  * be harmful for another important reason.
-
-  You will need to explain why the name change hearing information should not be published. This interview will help you explain.
-
-  If the judge does not agree to your request, you can decide whether to continue with the name change or not.
-fields:
-  - Are you OK with notice of the name change hearing being published?: publication_is_ok
-    input type: radio
-    choices:
-      - Yes, I’m fine with publishing notice of the hearing.: True
-      - No, I want to ask the judge **not** to publish notice.: False
----
-id: reasons not to publish
-continue button field: reasons_not_to_publish_complete
-question: |
-  Reasons to Not Publish
-fields:
-  - label: |
-      Why should notice of the name change hearing not be published?
-
-      (check all that apply):
-    field: why_not_publish
-    datatype: checkboxes
-    choices:
-      - It would put me or someone else in danger.: danger
-      - It would put me or someone else at risk of discrimination.: discrimination
-    none of the above: False
-    minlength: 1
-    validation messages:
-      minlength: Select at least one reason why notice should not be published.
----
-template: stalking_help
-subject: |
-  What does stalking mean?
-content: |
-  Stalking means repeated harassment that makes someone feel terrorized, frightened, intimidated, threatened, harassed, or molested.
----
-id: publication danger
-continue button field: publication_danger_complete
-question: |
-  Publication Danger
-fields:
-  - label: |
-      Who would be in danger if notice of the name change is published? (check all that apply)
-    field: publication_danger_who
-    datatype: checkboxes
-    code: |
-      [{person.instanceName: person.name.full(middle="full")} for person in people_changing_names] + [
-        {"someone_else": "Someone else"}
-      ]
-    none of the above: False
-    minlength: 1
-    validation messages:
-      minlength: |
-        Select at least one person who would be in danger.
-
-  - Who else not listed above would be in danger?: publication_danger_someone_else_name
-    js show if: |
-      val("publication_danger_who['someone_else']")
-
-  - label: |
-      Why would publishing notice of the name change hearing cause a risk of danger? (check all that apply)
-    field: publication_danger_reasons
-    datatype: checkboxes
-    choices:
-      - There have been past incidents of stalking, and publication could increase the risk of future stalking.: stalking
-      - There have been past incidents of physical violence, and publication could increase the risk of future violence.: violence
-      - This name change is related to gender identity and I am concerned about corresponding violence.: gender_identity
-      - Another reason: other
-    none of the above: False
-    minlength: 1
-    validation messages:
-      minlength: |
-        Select at least one reason publishing notice would create a risk of danger.
-
-  - note: |
-      ${ collapse_template(stalking_help) }
-      
-  - note: |
-      **On the next page, you will enter information about past incidents of stalking or physical violence.**
-    js show if: |
-      val("publication_danger_reasons['stalking']") &&
-      val("publication_danger_reasons['violence']")
-
-  - note: |
-      **On the next page, you will enter information about past incidents of stalking.**
-    js show if: |
-      val("publication_danger_reasons['stalking']") && !val("publication_danger_reasons['violence']")
-
-  - note: |
-      **On the next page, you will enter information about past incidents of physical violence.**
-    js show if: |
-      val("publication_danger_reasons['violence']") && !val("publication_danger_reasons['stalking']")
-      
-  - 'For “Another reason,” finish this sentence: “There is a risk of danger if information about this name change is published because…”': publication_danger_other_reason
-    input type: area
-    rows: 4
-    js show if: |
-      val("publication_danger_reasons['other']")
-
-  - label: |
-      How would publishing notice of the name change hearing increase the risk of physical violence or stalking in the future? (check all that apply)
-    field: publication_danger_future_risk
-    datatype: checkboxes
-    choices:
-      - It would make it easier for the perpetrator of the past stalking or violence to find my family.: find_family
-      - It would allow the perpetrator of the past stalking or violence to find out my family member's gender identity.: reveal_gender_identity
-    none of the above: True
-    js show if: |
-      val("publication_danger_reasons['stalking']") ||
-      val("publication_danger_reasons['violence']")
-
-validation code: |
-  publication_danger_selected_values = (
-    publication_danger_who.true_values()
-  )
-
-  publication_danger_people = [
-    person
-    for person in people_changing_names
-    if person.instanceName in publication_danger_selected_values
-  ]
-
-  if (
-    ("someone_else" in publication_danger_selected_values)
-    and not publication_danger_someone_else_name.strip()
-  ):
-    validation_error(
-      "Enter the name of the other person who would be in danger.",
-      field="publication_danger_someone_else_name"
-    )
-
-  if (
-    publication_danger_reasons["other"]
-    and not publication_danger_other_reason.strip()
-  ):
-    validation_error(
-      "Explain the other reason publishing notice would create a risk of danger.",
-      field="publication_danger_other_reason"
-    )
-
----
-code: |
-  publication_incidents.there_are_any = (
-    publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]
-  )
----
-id: publication incident gather logic
-code: |
-  publication_incidents[i].details
-  publication_incidents[i].complete = True
----
-id: publication incident
-question: |
-  Past Incidents of ${ "Stalking and Physical Violence" if publication_danger_reasons["stalking"] and publication_danger_reasons["violence"] else ("Stalking" if publication_danger_reasons["stalking"] else "Physical Violence") }
-subquestion: |
-  Describe the ${ ordinal(i) } past incident. Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
-
-  ${ collapse_template(publication_incident_help) }
-fields:
-  - Incident details: publication_incidents[i].details
-    input type: area
-    rows: 6
----
-template: publication_incident_help
-subject: |
-  What should I include?
-content: |
-  When describing an incident, here are some things you might want to include:
-
-  - What happened
-  - Where it happened
-  - The date—it’s okay to be approximate, such as “winter of 2022”
-  - Whether you or anyone else was injured or negatively affected by the incident
-  - How the incident made you or someone else feel. You could include a sentence like: “Because of this incident, I felt...”
-  - Whether a police report was filed and, if so, the date it was filed
----
-id: publication incidents there is another
-question: |
-  Is there another incident?
-subquestion: |
-  You have entered ${ quantity_noun(len(publication_incidents), 'incident') } so far.
-fields:
-  - Do you want to add another incident?: publication_incidents.there_is_another
-    datatype: yesnoradio
----
-id: danger gender identity statement
-continue button field: danger_gender_statement_complete
-question: |
-  Violence
-subquestion: |
-  You said that this name change is related to gender identity and you are concerned about corresponding violence.
-
-  You can include the following statement in your form asking the judge not to publish notice.
-
-  *${ danger_gender_default_text }*
-fields:
-  - Would you like to include this statement?: danger_gender_statement_choice
-    input type: radio
-    choices:
-      - Yes: default
-      - I want to edit the statement, or write my own statement about the risk of violence based on gender identity.: custom
-  - Please write your own statement below.: danger_gender_custom_text
-    input type: area
-    rows: 8
-    show if:
-      variable: danger_gender_statement_choice
-      is: custom
-validation code: |
-  if danger_gender_statement_choice == "custom" and not danger_gender_custom_text.strip():
-    validation_error("Enter the statement you want to include.", field="danger_gender_custom_text")
----
-template: discrimination_help
-subject: |
-  What is discrimination?
-content: |
-  **Discrimination is generally not allowed in:**
-
-  * Jobs (for example being fired, not being hired, being harassed at work)
-  * Housing
-  * Education
-  * Public accommodations (shops, restaurants, hotels)
-  * Public Services (service from state agencies, public benefits)
-
-  **Based on someone's:**
-
-  * Sex
-  * Gender identity
-  * Sexual orientation
-  * Race
-  * Ethnicity
-  * Color
-  * National origin
-  * Disability
-  * Religion
-  * Marital status
-  * Familial status
----
-id: discrimination
-continue button field: discrimination_complete
-question: |
-  Discrimination
-subquestion: |
-  ${ collapse_template(discrimination_help) }
-fields:
-  - label: |
-      Who would be at risk of discrimination if notice of the name change is published?
-    field: discrimination_who
-    datatype: checkboxes
-    code: |
-      [
-        {person.instanceName: person.name.full(middle="full")}
-        for person in people_changing_names
-      ] + [{"someone_else": "Someone else"}]
-    none of the above: False
-    minlength: 1
-    validation messages:
-      minlength: |
-        Select at least one person who would be at risk of discrimination.
-  - Who else not listed above is at risk of discrimination?: discrimination_someone_else_name
-    js show if: |
-      val("discrimination_who['someone_else']")
-  - label: |
-      Why do you think there is a risk of discrimination? (Check all that apply)
-    field: discrimination_reasons
-    datatype: checkboxes
-    choices:
-      - There has been past discrimination against the above person, and I am afraid it will continue or get worse if notice is published.: past_person
-      - There has been past discrimination against other people in our community, and I am afraid it will happen to us if notice is published.: past_community
-      - This name change is related to gender identity and I am concerned about corresponding discrimination.: gender_identity
-    none of the above: False
-    minlength: 1
-    validation messages:
-      minlength: |
-        Select at least one reason there is a risk of discrimination.
-    js show if: |
-      val("discrimination_who").length > 0
-  - "Briefly describe the past discrimination against the above person:": discrimination_history_person
-    input type: area
-    rows: 5
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons['past_person']")
-  - note: |
-      Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons['past_person']")
-  - "Briefly describe the past discrimination against other people in your community:": discrimination_history_community
-    input type: area
-    rows: 5
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons['past_community']")
-  - note: |
-      Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons['past_community']")
-  - Do you want to say anything more to explain why publishing the name change information would increase the risk of discrimination?: discrimination_additional
-    datatype: yesnoradio
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons").length > 0
-  - 'Finish this sentence: “Publishing information about this name change would increase the risk of discrimination because…”': discrimination_additional_reason
-    input type: area
-    rows: 4
-    js show if: |
-      val("discrimination_who").length > 0 &&
-      val("discrimination_reasons").length > 0 &&
-      val("discrimination_additional")
-validation code: |
-  discrimination_selected_values = discrimination_who.true_values()
-
-  discrimination_reason_values = (
-    discrimination_reasons.true_values()
-    if len(discrimination_selected_values) > 0
-    else []
-  )
-
-  discrimination_people = [
-    person
-    for person in people_changing_names
-    if person.instanceName in discrimination_selected_values
-  ]
-
-  if ("someone_else" in discrimination_selected_values) and not discrimination_someone_else_name.strip():
-    validation_error("Enter the name of the other person at risk of discrimination.", field="discrimination_someone_else_name")
-  if ("past_person" in discrimination_reason_values) and not discrimination_history_person.strip():
-    validation_error("Describe the past discrimination against the person or people selected above.", field="discrimination_history_person")
-  if ("past_community" in discrimination_reason_values) and not discrimination_history_community.strip():
-    validation_error("Describe the past discrimination against other people in your community.", field="discrimination_history_community")
-  if discrimination_additional and not discrimination_additional_reason.strip():
-    validation_error("Explain why publication would increase the risk of discrimination.", field="discrimination_additional_reason")
----
-id: discrimination gender identity statement
-continue button field: discrimination_gender_statement_complete
-question: |
-  Discrimination
-subquestion: |
-  You said that this name change is related to gender identity and you are concerned about corresponding discrimination.
-
-  You can include the following statement in your form asking the judge not to publish notice.
-
-  <em id="suggested_discrimination_statement">${ discrimination_gender_default_text }</em>
-fields:
-  - Would you like to include this statement?: discrimination_gender_statement_choice
-    input type: radio
-    choices:
-      - Yes: default
-      - I want to edit the statement, or write my own statement about the risk of discrimination based on gender identity.: custom
-  - Please write your own statement below.: discrimination_gender_custom_text
-    input type: area
-    rows: 8
-    show if:
-      variable: discrimination_gender_statement_choice
-      is: custom
-  - html: |
-      <button type="button" id="copy_discrimination_statement" class="btn btn-outline-primary">Copy suggested statement into the text box</button>
-    show if:
-      variable: discrimination_gender_statement_choice
-      is: custom
-script: |
-  <script>
-    $("#copy_discrimination_statement").on("click", function() {
-      setField("discrimination_gender_custom_text", $("#suggested_discrimination_statement").text().trim());
-    });
-  </script>
-validation code: |
-  if discrimination_gender_statement_choice == "custom" and not discrimination_gender_custom_text.strip():
-    validation_error("Enter the statement you want to include.", field="discrimination_gender_custom_text")
----
 sets:
   - spouse.name.first
   - spouse.name.middle
@@ -1619,7 +1034,7 @@ id: spouse current name
 question: |
   Your spouse's current legal name
 subquestion: |
-  Enter your spouse's current full legal name.
+  Enter your spouse's **current** full legal name.
 fields:
   - code: |
       spouse.name_fields(
@@ -1636,25 +1051,6 @@ fields:
   - Date of birth: spouse.birthdate
     datatype: ThreePartsDate
 ---
-id: spouse same address
-question: |
-  ${ spouse.name.first }'s address
-fields:
-  - Is ${ spouse.name.first }'s address the same as yours?: spouse_address_same_as_user
-    datatype: yesnoradio
----
-id: spouse address
-sets:
-  - spouse.address.address
-  - spouse.address.city
-question: |
-  ${ spouse.name.first }'s address
-subquestion: |
-  Enter ${ spouse.name.first }'s address.
-fields:
-  - code: |
-      spouse.address_fields(default_state="MI")
----
 id: spouse phone
 question: |
   ${ spouse.name.first }'s phone number
@@ -1662,7 +1058,13 @@ subquestion: |
   Enter ${ spouse.name.first }'s phone number.
 fields:
   - Phone number: spouse.phone_number
-    datatype: al_international_phone
+---
+id: spouse same address
+question: |
+  ${ spouse.name.first }'s address
+fields:
+  - Is ${ spouse.name.first }'s address the same as yours?: spouse_address_same_as_user
+    datatype: yesnoradio
 ---
 id: spouse proposed name
 question: |
@@ -1679,10 +1081,21 @@ fields:
     code: |
       name_suffix()
 ---
-id: changing children names part one guardian
+id: spouse address
+sets:
+  - spouse.address.address
+  - spouse.address.city
+question: |
+  ${ spouse.name.first }'s address
+subquestion: |
+  Enter ${ spouse.name.first }'s address.
+fields:
+  - code: |
+      spouse.address_fields(default_state="MI")
+---
+id: guardian changing children names part one
 if: |
   petitioner_relationship_to_children == "guardian"
-continue button field: children_part_one_complete
 question: |
   Changing Your Children's Names, Part 1
 fields:
@@ -1697,10 +1110,9 @@ fields:
       min: |
         You need to have at least one minor child that you are requesting a name change for.
 ---
-id: changing children names part one
+id: bioloigical parent changing children names part one
 if: |
   petitioner_relationship_to_children == "biological"
-continue button field: children_part_one_complete
 question: |
   Changing Your Children's Names, Part 1
 fields:
@@ -1784,164 +1196,14 @@ fields:
         show_suffix=True
       )
 ---
-if: not change_spouse_name
+# Skip separate parent questions when the children's other parent is a spouse also changing their name.
+id: select children other parent
+depends on:
+  - change_spouse_name
+  - spouse_is_other_parent
 code: |
-  spouse_is_other_parent = False
----
-code: |
-  children_other_parent = spouse if spouse_is_other_parent else other_parent
----
-id: initialize children other parent status
-code: |
-  # HotDocs automatically treats a spouse who is changing their name
-  # and is the children's other parent as participating and agreeing.
-  children_other_parent_questions_needed = not (
-    change_spouse_name and spouse_is_other_parent
-  )
-
-  if not children_other_parent_questions_needed:
-    children_other_parent.is_alive = True
-    children_other_parent.whereabouts_known = True
-    children_other_parent.has_joint_legal_custody = True
-    children_other_parent.joins_child_name_change_request = True
-    children_other_parent.agrees_to_name_change = True
-    children_other_parent.failed_contact_two_years = False
-    children_other_parent.abuse_conviction = False
-    children_other_parent.murder_conviction = False
-
----
-id: changing children names part two
-undefine:
-  - children_other_parent.is_alive
-  - children_other_parent.whereabouts_known
-  - children_other_parent.has_joint_legal_custody
-  - children_other_parent.joins_child_name_change_request
-  - children_other_parent.agrees_to_name_change
-  - children_other_parent.failed_contact_two_years
-  - children_other_parent.abuse_conviction
-  - children_other_parent.murder_conviction
-question: |
-  Changing Your Children's Names, Part 2
-subquestion: |
-  **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please return to **Michigan Legal Help** and read the [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name) article.
-fields:
-  - Is ${ children_other_parent.name.first } still alive?: children_other_parent.is_alive
-    datatype: yesnoradio
-    show if:
-      code: |
-        children_other_parent_questions_needed
-
-  - Do you know where ${ children_other_parent.name.first } lives?: children_other_parent.whereabouts_known
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true
-
-  - Does ${ children_other_parent.name.first } have joint legal custody of the ${ "child" if children.target_number == 1 else "children" }?: children_other_parent.has_joint_legal_custody
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true
-
-  - Is ${ children_other_parent.name.first } also asking the judge to change your ${ "child's name" if children.target_number == 1 else "children's names" }?: children_other_parent.joins_child_name_change_request
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.whereabouts_known") === true && val("children_other_parent.has_joint_legal_custody") === true
-
-  - Does ${ children_other_parent.name.first } agree with the name change?: children_other_parent.agrees_to_name_change
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true && (val("children_other_parent.has_joint_legal_custody") === false || (val("children_other_parent.whereabouts_known") === true && val("children_other_parent.has_joint_legal_custody") === true && val("children_other_parent.joins_child_name_change_request") === false))
-
-  - note: |
-      **We're sorry, this tool is not right for you. You cannot ask a judge to change the name of your child if your child's other parent has custody, but his or her whereabouts are unknown. You may want to contact a lawyer to help you with this matter. You can use the [Guide to Legal Help](https://michiganlegalhelp.org/guide-to-legal-help) on Michigan Legal Help to find a lawyer or a legal services office near you.**
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.whereabouts_known") === false && val("children_other_parent.has_joint_legal_custody") === true
-
-  - Has ${ children_other_parent.name.first } failed to visit, contact, or communicate with the ${ "child" if children.target_number == 1 else "children" } for the last two years?: children_other_parent.failed_contact_two_years
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false
-
-  - Has ${ children_other_parent.name.first } been convicted of child abuse, criminal sexual conduct, or assault with intent to commit criminal sexual conduct with the ${ "child" if children.target_number == 1 else "children" } or a sibling of the ${ "child" if children.target_number == 1 else "children" } as the victim?: children_other_parent.abuse_conviction
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false
-
-  - note: |
-      **Attach a copy of the judgment of sentence.**
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false && val("children_other_parent.abuse_conviction") === true
-
-  - Has ${ children_other_parent.name.first } been convicted of first degree murder or second degree murder?: children_other_parent.murder_conviction
-    datatype: yesnoradio
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false
-
-  - note: |
-      **Attach a copy of the judgment of murder sentence.**
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false && val("children_other_parent.murder_conviction") === true
-
-  - note: |
-      **Sorry, Michigan law requires the agreement of both parents to change a minor's name except under limited circumstances. Based on your answers, none of these circumstances are present in your case.**
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.has_joint_legal_custody") === false && val("children_other_parent.agrees_to_name_change") === false && val("children_other_parent.failed_contact_two_years") === false && val("children_other_parent.abuse_conviction") === false && val("children_other_parent.murder_conviction") === false
-
-  - note: |
-      **Sorry, this tool is not right for you. Both parents with joint legal custody must agree to the child's name change.**
-    js show if: |
-      val("children_other_parent.is_alive") === true && val("children_other_parent.whereabouts_known") === true && val("children_other_parent.has_joint_legal_custody") === true && val("children_other_parent.joins_child_name_change_request") === false && val("children_other_parent.agrees_to_name_change") === false
-
-continue button field: children_part_two
-validation code: |
-  # Hidden fields have no answer. Define only the values needed by later branches.
-  if not children_other_parent.is_alive:
-    children_other_parent.whereabouts_known = False
-    children_other_parent.has_joint_legal_custody = False
-    children_other_parent.joins_child_name_change_request = False
-    children_other_parent.agrees_to_name_change = False
-  elif not children_other_parent.has_joint_legal_custody or not children_other_parent.whereabouts_known:
-    children_other_parent.joins_child_name_change_request = False
-  if children_other_parent.is_alive and children_other_parent.has_joint_legal_custody and children_other_parent.whereabouts_known and children_other_parent.joins_child_name_change_request:
-    children_other_parent.agrees_to_name_change = True
-  elif children_other_parent.is_alive and children_other_parent.has_joint_legal_custody and not children_other_parent.whereabouts_known:
-    children_other_parent.agrees_to_name_change = False
-  if not children_other_parent.is_alive or children_other_parent.has_joint_legal_custody or children_other_parent.agrees_to_name_change:
-    children_other_parent.failed_contact_two_years = False
-    children_other_parent.abuse_conviction = False
-    children_other_parent.murder_conviction = False
----
-id: children other parent same address
-question: |
-  ${ other_parent.name.first }'s address
-fields:
-  - Is ${ other_parent.name.first }'s address the same as yours?: other_parent_address_same_as_user
-    datatype: yesnoradio
----
-id: children other parent contact information
-sets:
-  - other_parent.address.address
-  - other_parent.address.unit
-  - other_parent.address.city
-  - other_parent.address.state
-  - other_parent.address.zip
-question: |
-  ${ other_parent.name.first }'s address
-subquestion: |
-  Enter ${ other_parent.name.first }'s address.
-fields:
-  - code: |
-      other_parent.address_fields(default_state="MI")
----
-id: children other parent phone number
-sets:
-  - other_parent.phone_number
-question: |
-  ${ other_parent.name.first }'s phone number
-subquestion: |
-  Enter ${ other_parent.name.first }'s phone number.
-fields:
-  - Phone number: other_parent.phone_number
-    datatype: al_international_phone
+  children_other_parent_questions_needed = not (change_spouse_name and spouse_is_other_parent)
+  children_other_parent = other_parent if children_other_parent_questions_needed else spouse
 ---
 id: custodial parent whereabouts unknown kickout
 event: custodial_parent_whereabouts_unknown_kickout
@@ -1997,7 +1259,7 @@ id: child current legal name
 question: |
   What is your ${ ordinal(i) } child's current legal name?
 subquestion: |
-  Enter the current full legal name of the ${ ordinal(i) } child whose name is being changed.
+  Enter the **current** full legal name of the ${ ordinal(i) } child whose name is being changed.
 fields:
   - code: |
       children[i].name_fields(
@@ -2005,52 +1267,243 @@ fields:
         show_suffix=True
       )
 ---
-generic object: ALIndividual
 id: child date of birth
 question: |
-  ${ x.name.first }'s age
+  ${ children[i].name.first }'s age
 subquestion: |
-  Enter ${ x.name.first }'s date of birth.
+  Enter ${ children[i].name.first }'s date of birth.
 fields:
-  - Date of birth: x.birthdate
+  - Date of birth: children[i].birthdate
     datatype: ThreePartsDate
 validation code: |
-  if x.birthdate > today():
-    validation_error("Enter a date of birth that is not in the future.", field="x.birthdate")
+  if children[i].birthdate > today():
+    validation_error(
+      "Enter a date of birth that is not in the future.",
+      field="children[i].birthdate"
+    )
 ---
-generic object: ALIndividual
 id: child proposed new name
 question: |
-  ${ x.name.first }'s New Name
+  ${ children[i].name.first }'s New Name
 subquestion: |
-  % if x.age_in_years() >= 18:
+  % if children[i].age_in_years() >= 18:
   **The judge may not allow you to change your adult child's name. Contact ${ county_choice } County Circuit Court to find out if your adult child will be required to file a separate petition for himself or herself. Use the “Court Information” section of Michigan Legal Help to get the courts contact information.**
-  % elif x.age_in_years() >= 14:
-  In order to change the name of a minor child who is 14-17 years old, the child must sign a consent form. This tool will produce the consent form for ${ x.name.first }.
+  % elif children[i].age_in_years() >= 14:
+  In order to change the name of a minor child who is 14-17 years old, the child must sign a consent form. This tool will produce the consent form for ${ children[i].name.first }.
   % else:
-  Because ${ x.name.first } is is younger than 14 years old (typically seven or older), the judge will decide if they are capable of expressing his/her preference, and will consider your child's wishes.
+  Because ${ children[i].name.first } is is younger than 14 years old (typically seven or older), the judge will decide if they are capable of expressing his/her preference, and will consider your child's wishes.
   % endif
 
-  Enter ${ x.name.first }'s **new name**.
+  Enter ${ children[i].name.first }'s **new name**.
 fields:
-  - First name: x.new_name.first
-  - Middle name: x.new_name.middle
+  - First name: children[i].new_name.first
+  - Middle name: children[i].new_name.middle
     required: False
-  - Last name: x.new_name.last
-  - Suffix (if any): x.new_name.suffix
+  - Last name: children[i].new_name.last
+  - Suffix (if any): children[i].new_name.suffix
     required: False
     code: |
       name_suffix()
 ---
-generic object: ALIndividual
+id: child name change gather logic
 code: |
-  x.name.first
-  x.birthdate
-  x.new_name.first
-  x.name_change_complete = True
+  children[i].name.first
+  children[i].birthdate
+  children[i].new_name.first
+  children[i].name_change_complete = True
 ---
+# For future review screen edits
+id: children table
+table: children.table
+rows: children
+columns:
+  - Current name: row_item.name.full(middle="full")
+  - Date of birth: format_date(row_item.birthdate)
+  - New name: row_item.new_name.full(middle="full")
+edit:
+  - name.first
+  - birthdate
+  - new_name.first
+delete buttons: True
+confirm: True
+---
+# For future review screen edits
+id: children.revisit
+question: |
+  Review children whose names are changing
+subquestion: |
+  ${ children.table }
+
+  ${ children.add_action(label="Add another child", color="success", size="md") }
+continue button field: children.revisit
+---
+# Ask whether other parent's address is the same as petitioner
+id: parent same address
+question: |
+  ${ other_parent.name.first }'s address
+fields:
+  - Is ${ other_parent.name.first }'s address the same as yours?: other_parent.address_same_as_user
+    datatype: yesnoradio
+---
+generic object: ALIndividual
+id: parent contact information
+if: x is minor_parent_one or x is minor_parent_two or x is other_parent or x is minor_guardian
+sets:
+  - x.address.address
+  - x.address.unit
+  - x.address.city
+  - x.address.state
+  - x.address.zip
+question: |
+  ${ x.name.first }'s address
+subquestion: |
+  Enter ${ x.name.first }'s address.
+fields:
+  - code: |
+      x.address_fields(default_state="MI")
+---
+generic object: ALIndividual
+id: parent, guardian, or minor-petitioner phone number
+if: x is minor_parent_one or x is minor_parent_two or x is other_parent or x is minor_guardian or (petitioner_is_minor and x is users[0])
+depends on:
+  - petitioner_is_minor
+question: |
+  ${ x.name.first }'s phone number
+subquestion: |
+  Enter ${ x.name.first }'s phone number.
+fields:
+  - Phone number: x.phone_number
+---
+generic object: DAList
+template: x.collapsed_table_template
+subject: |
+  So far, you have listed...
+content: |
+  ${ x.table.show(editable=False) }
+---
+generic object: DAList
+template: x.question_text_table_template
+content: |
+  % if x.number_gathered() > 1:
+  ${ collapse_template(x.collapsed_table_template) }
+  % endif
+---
+id: prior family division circuit court cases
+question: |
+  Any prior family division cases?
+subquestion: |
+  This includes divorce, custody, child support, personal protection orders, paternity, termination of parental rights, child protective proceedings, juvenile guardianships, and juvenile delinquency proceedings.
+
+  This includes if someone was involved as a child in their parents’ divorce or custody case, even if it was many years ago.
+
+fields:
+  - Have any of the people whose names are changing ever been involved in a case in the family division of any circuit court?: prior_family_cases.there_are_any
+    datatype: yesnoradio
+---
+id: prior family case gather logic
+code: |
+  prior_family_cases[i].status
+  prior_family_cases[i].complete = True
+---
+id: prior family case information
+question: |
+  Enter the ${ capitalize(ordinal(i)) } Prior Case
+subquestion: |
+  ${ prior_family_cases.question_text_table_template }
+
+fields:
+  - State: prior_family_cases[i].state
+    code: |
+      states_list()
+    default: MI
+  - County: prior_family_cases[i].county
+    code: |
+      court_list._load_courts()["address_county"].unique()
+    js show if: |
+      val("prior_family_cases[i].state") == "MI"
+  - County: prior_family_cases[i].county
+    js show if: |
+      val("prior_family_cases[i].state") !== "MI"
+  - Court Name: prior_family_cases[i].court
+    js show if: |
+      val("prior_family_cases[i].state") !== "MI"
+  - label: |
+      Case name
+      *(for example, Jones v. Smith or In re: Thomas)*
+    field: prior_family_cases[i].title
+  - Case number: prior_family_cases[i].docket_number
+  - label: |
+      Judge's *last* name
+    field: prior_family_cases[i].judge
+  - What is the status of this case?: prior_family_cases[i].status
+    datatype: radio
+    choices:
+      - It has ended and an order was made: ended_with_order
+      - It has ended but was dismissed by the court: dismissed
+      - It is active/pending but has been stayed by the court: stayed
+      - It is active/pending: pending
+  - Was there a custody or parenting time order in this case?: prior_family_cases[i].included_custody_PT_order
+    datatype: yesnoradio
+    js show if: |
+      Boolean(val("prior_family_cases[i].status"))
+  - Is this order currently in effect?: prior_family_cases[i].has_current_custody_PT_order
+    datatype: yesnoradio
+    show if:
+      variable: prior_family_cases[i].included_custody_PT_order
+      is: True
+  - Was there a child support order in this case that is currently in effect?: prior_family_cases[i].has_child_support_order
+    datatype: yesnoradio
+    js show if: |
+      ["ended_with_order", "dismissed"].includes(val("prior_family_cases[i].status"))
+  - Is there a child support order in this case that is currently in effect?: prior_family_cases[i].has_child_support_order
+    datatype: yesnoradio
+    js show if: |
+      ["stayed", "pending"].includes(val("prior_family_cases[i].status"))
+---
+id: prior family cases there is another
+question: |
+  Add another prior case?
+subquestion: |
+  So far, you have listed&colon;
+
+  ${ prior_family_cases.table }
+fields:
+  - Do you have another family division court case to include?: prior_family_cases.there_is_another
+    datatype: yesnoradio
+---
+id: prior family cases table
+table: prior_family_cases.table
+rows: prior_family_cases
+columns:
+  - State: row_item.state
+  - Case Number: row_item.docket_number
+  - Case name: row_item.title
+  - County: row_item.county
+edit:
+  - status
+delete buttons: True
+confirm: True
+---
+id: prior_family_cases.revisit
+question: |
+  Review prior family cases
+subquestion: |
+  ${ prior_family_cases.table }
+
+  ${ prior_family_cases.add_action(color="success", size="md") }
+continue button field: prior_family_cases.revisit
+---
+# Build one ordered list of the actual person objects whose names are changing for PDF
+# Birth-certificate, publication, and attachment logic reuses this list of people changing names
+id: set people changing names
+depends on:
+  - change_petitioner_name
+  - change_spouse_name
+  - change_children_names
+  - children.gathered
 code: |
   people_changing_names = []
+  
   if change_petitioner_name:
     people_changing_names.append(users[0])
   if change_spouse_name:
@@ -2058,658 +1511,632 @@ code: |
   if change_children_names:
     people_changing_names.extend(children)
 ---
+id: criminal record subject labels
+depends on:
+  - change_petitioner_name
+  - change_spouse_name
+  - change_children_names
+  - users[0].name.first
+  - users[0].name.middle
+  - users[0].name.last
+  - users[0].name.suffix
+  - spouse.name.first
+  - spouse.name.middle
+  - spouse.name.last
+  - spouse.name.suffix
 code: |
-  danger_for_petitioner_only = change_petitioner_name and users[0] in publication_danger_people and len(publication_danger_people) == 1 and not ("someone_else" in publication_danger_selected_values)
-  danger_for_others_only = (not change_petitioner_name or users[0] not in publication_danger_people)
-  if danger_for_petitioner_only:
+  criminal_record_subject_labels = {}
+  if change_petitioner_name:
+    criminal_record_subject_labels["petitioner"] = users[0].name.full(middle="full")
+  if change_spouse_name:
+    criminal_record_subject_labels["spouse"] = spouse.name.full(middle="full")
+  if change_children_names:
+    criminal_record_subject_labels["minor_child"] = "A minor child"
+---
+id: criminal records
+depends on:
+  - people_changing_names
+question: |
+  Criminal Records
+subquestion: |
+  % if len(people_changing_names) > 1:
+  Does any person applying for a name change have a criminal record?
+  % endif
+
+  Having a criminal record doesn't mean your request for name change will be automatically denied. However, the judge may decide to schedule a hearing to decide if you are asking to change your name for a fraudulent reason, such as wanting to escape your criminal history.
+
+  You must report any criminal records, including:
+
+  * open or closed criminal cases
+  * cases from out of state
+  * very old records, including juvenile records
+
+  % if len(people_changing_names) > 1:
+  It's important to say if there are any criminal records. Otherwise, the judge might think you are trying to hide something.
+  % endif
+fields:
+  - ${ "Do you have a criminal record?" if change_petitioner_name else "Does " + people_changing_names[0].name.full(middle="full") + " have a criminal record?" }: single_person_has_criminal_record
+    datatype: yesnoradio
+    show if:
+      code: |
+        len(people_changing_names) == 1
+  - label: |
+      Does any person listed here have a criminal record? (check all that apply)
+    field: people_with_criminal_records
+    datatype: checkboxes
+    code: |
+      [{subject: label} for subject, label in criminal_record_subject_labels.items()]
+    none of the above: True
+    show if:
+      code: |
+        len(people_changing_names) > 1
+---
+id: set single person criminal record selection
+if: len(people_changing_names) == 1
+depends on:
+  - people_changing_names
+  - single_person_has_criminal_record
+  - change_petitioner_name
+code: |
+  people_with_criminal_records = DADict(
+    "people_with_criminal_records",
+    elements={"petitioner" if change_petitioner_name else "minor_child": single_person_has_criminal_record},
+    auto_gather=False
+  )
+---
+id: set selected criminal record subjects
+depends on:
+  - people_with_criminal_records
+  - criminal_record_subject_labels
+code: |
+  criminal_record_selected_choices = [
+    {subject: criminal_record_subject_labels[subject]}
+    for subject in people_with_criminal_records.true_values()
+  ]
+---
+id: set whether there are criminal records
+depends on:
+  - criminal_record_selected_choices
+code: |
+  criminal_records.there_are_any = bool(criminal_record_selected_choices)
+---
+id: criminal record gather logic
+code: |
+  criminal_records[i].person
+  criminal_records[i].charge
+  criminal_records[i].date
+  criminal_records[i].complete = True
+---
+id: criminal record information
+question: |
+  ${ capitalize(ordinal(i)) } Criminal Record
+subquestion: |
+  Enter the information about this criminal record.
+
+  ${ criminal_records.question_text_table_template }
+fields:
+  - Whose criminal record is this?: criminal_records[i].person
+    code: |
+      criminal_record_selected_choices
+  - Charge: criminal_records[i].charge
+    datatype: text
+  - Date (exact date or month/year): criminal_records[i].date
+    datatype: text
+---
+id: criminal records there is another
+question: |
+  Add another criminal record?
+subquestion: |
+  Add every criminal record for each person whose name is changing.
+
+  ${ collapse_template(criminal_records.collapsed_table_template) }
+fields:
+  - Do you have another criminal record to include?: criminal_records.there_is_another
+    datatype: yesnoradio
+---
+id: criminal records table
+table: criminal_records.table
+rows: criminal_records
+columns:
+  - Person: |
+      criminal_record_subject_labels[row_item.person]
+  - Charge: row_item.charge
+  - Date: row_item.date
+edit:
+  - charge
+delete buttons: True
+confirm: True
+---
+id: birth certificate request
+depends on:
+  - people_changing_names
+question: |
+  Birth Certificate Request
+subquestion: |
+  There are two options for updating a birth certificate after a name change:
+
+  * **Option 1:** The new name can be added to the birth certificate, **along with the old name**; OR
+  * **Option 2:** A new birth certificate can be created with **only the new name**, and the original birth certificate can be sealed (hidden).
+
+  You must decide now which option you want. It will be hard to change this decision after the name change is final.
+fields:
+  - label: |
+      Do you want a new birth certificate with **only** ${ "your" if change_petitioner_name else "your child’s" } new name on it (Option 2)?
+    field: single_person_new_birth_certificate
+    input type: radio
+    choices:
+      - "Yes": True
+      - label: |
+          ${ "No, it’s fine to have my new name **AND** old name on my birth certificate." if change_petitioner_name else "No, it’s fine to have my child’s new name **AND** old name on their birth certificate." }
+        value: False
+    show if:
+      code: |
+        len(people_changing_names) == 1
+  - Do you want new birth certificates with **only new names** on them for anyone (Option 2)?: birth_certificate_option
+    input type: radio
+    choices:
+      - Yes: option_two
+      - No, it’s fine to have the new names **AND** old names on all of the birth certificates.: option_one
+    show if:
+      code: |
+        len(people_changing_names) > 1
+  - label: |
+      I want a new birth certificate with **only** the new name **(Option 2)** for the following people: (check all that apply)
+    field: people_for_sealed_birth_certificate
+    datatype: object_checkboxes
+    choices: people_changing_names
+    object labeler: |
+      lambda person: person.name.full(middle="full")
+    none of the above: False
+    js show if: |
+      ${ "true" if len(people_changing_names) > 1 else "false" } && val("birth_certificate_option") == "option_two"
+  - note: |
+      If you **don’t** select someone, they will get **Option 1**, and both their old and new name will be on the updated birth certificate.
+    js show if: |
+      ${ "true" if len(people_changing_names) > 1 else "false" } && val("birth_certificate_option") == "option_two"
+  - note: |
+      **NOTE:** For either option, getting a final name change order does **not** automatically update the birth certificate.
+
+      If you want to update a birth certificate and get a copy, you will need to record the name change with the Michigan Vital Records Changes department. You have to wait until the name change is final to update a birth certificate. If you want to learn more now, visit the state website [Correct A Birth Record](https://www.michigan.gov/mdhhs/doing-business/vitalrecords/additonal-information/correct-a-birth-record).
+---
+id: set single person birth certificate choices
+if: len(people_changing_names) == 1
+depends on:
+  - people_changing_names
+  - single_person_new_birth_certificate
+code: |
+  birth_certificate_option = "option_two" if single_person_new_birth_certificate else "option_one"
+  people_for_sealed_birth_certificate = [people_changing_names[0]] if single_person_new_birth_certificate else []
+---
+id: publication notice
+question: |
+  Notice of Name Change
+subquestion: |
+  In most cases, you have to publish notice of name change hearings. Notice is usually published in special legal newspapers.
+
+  You can ask the judge **not** to publish notice of the name change if publishing would:
+
+  * put you or someone else in danger;
+  * put you or someone else at risk of discrimination; or
+  * be harmful for another important reason.
+
+  You will need to explain why the name change hearing information should not be published. This interview will help you explain.
+
+  If the judge does not agree to your request, you can decide whether to continue with the name change or not.
+fields:
+  - Are you OK with notice of the name change hearing being published?: publication_is_ok
+    input type: radio
+    choices:
+      - Yes, I’m fine with publishing notice of the hearing.: True
+      - No, I want to ask the judge **not** to publish notice.: False
+---
+id: reasons not to publish
+depends on:
+  - publication_is_ok
+question: |
+  Reasons to Not Publish
+fields:
+  - label: |
+      Why should notice of the name change hearing not be published?
+
+      (check all that apply):
+    field: why_not_publish
+    datatype: checkboxes
+    choices:
+      - It would put me or someone else in danger.: danger
+      - It would put me or someone else at risk of discrimination.: discrimination
+    none of the above: False
+    minlength: 1
+    validation messages:
+      minlength: Select at least one reason why notice should not be published.
+---
+template: stalking_help
+subject: |
+  What does stalking mean?
+content: |
+  Stalking means repeated harassment that makes someone feel terrorized, frightened, intimidated, threatened, harassed, or molested.
+---
+id: publication danger
+depends on:
+  - why_not_publish
+  - people_changing_names
+question: |
+  Publication Danger
+fields:
+  - label: |
+      Who would be in danger if notice of the name change is published? (check all that apply)
+    field: publication_danger_who
+    datatype: checkboxes
+    code: |
+      [{person.instanceName: person.name.full(middle="full")} for person in people_changing_names] + [
+        {"someone_else": "Someone else"}
+      ]
+    none of the above: False
+    minlength: 1
+    validation messages:
+      minlength: |
+        Select at least one person who would be in danger.
+
+  - Who else not listed above would be in danger?: publication_danger_someone_else_name
+    js show if: |
+      val("publication_danger_who['someone_else']")
+
+  - label: |
+      Why would publishing notice of the name change hearing cause a risk of danger? (check all that apply)
+    field: publication_danger_reasons
+    datatype: checkboxes
+    choices:
+      - There have been past incidents of stalking, and publication could increase the risk of future stalking.: stalking
+      - There have been past incidents of physical violence, and publication could increase the risk of future violence.: violence
+      - This name change is related to gender identity and I am concerned about corresponding violence.: gender_identity
+      - Another reason: other
+    none of the above: False
+    minlength: 1
+    validation messages:
+      minlength: |
+        Select at least one reason publishing notice would create a risk of danger.
+
+  - note: |
+      ${ collapse_template(stalking_help) }
+
+  - 'For “Another reason,” finish this sentence: “There is a risk of danger if information about this name change is published because…”': publication_danger_other_reason
+    input type: area
+    rows: 4
+    js show if: |
+      val("publication_danger_reasons['other']")
+
+  - label: |
+      How would publishing notice of the name change hearing increase the risk of physical violence or stalking in the future? (check all that apply)
+    field: publication_danger_future_risk
+    datatype: checkboxes
+    choices:
+      - It would make it easier for the perpetrator of the past stalking or violence to find the person or people in danger.: find_family
+      - It would allow the perpetrator of the past stalking or violence to find out the gender identity of a person in danger.: reveal_gender_identity
+    none of the above: True
+    js show if: |
+      val("publication_danger_reasons['stalking']") ||
+      val("publication_danger_reasons['violence']")
+---
+id: calculate publication danger selections
+depends on:
+  - publication_danger_who
+  - people_changing_names
+code: |
+  publication_danger_people = [
+    person
+    for person in people_changing_names
+    if publication_danger_who[person.instanceName]
+  ]
+---
+id: set whether there are publication incidents
+depends on:
+  - publication_danger_reasons
+code: |
+  publication_incidents.there_are_any = (
+    publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]
+  )
+---
+id: publication incident gather logic
+code: |
+  publication_incidents[i].details
+  publication_incidents[i].complete = True
+---
+template: publication_incident_help
+subject: |
+  What should I include?
+content: |
+  When describing an incident, here are some things you might want to include:
+
+  - What happened
+  - Where it happened
+  - The date—it’s okay to be approximate, such as “winter of 2022”
+  - Whether you or anyone else was injured or negatively affected by the incident
+  - How the incident made you or someone else feel. You could include a sentence like: “Because of this incident, I felt...”
+  - Whether a police report was filed and, if so, the date it was filed
+---
+id: publication incident
+question: |
+  % if publication_danger_reasons["stalking"] and publication_danger_reasons["violence"]:
+  Past Incidents of Stalking and Physical Violence
+  % elif publication_danger_reasons["stalking"]:
+  Past Incidents of Stalking
+  % else:
+  Past Incidents of Physical Violence
+  % endif
+subquestion: |
+  Put **one event or incident** in the box below. Put the most recent incident first.
+
+  Describe the ${ ordinal(i) } past incident. Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
+
+  ${ collapse_template(publication_incident_help) }
+fields:
+  - Incident details: publication_incidents[i].details
+    input type: area
+    rows: 6
+---
+template: publication_incidents.collapsed_list_template
+subject: |
+  Previously entered incidents
+content: |
+  % for incident in publication_incidents:
+  * ${ single_paragraph(incident.details) }
+  % endfor
+---
+id: publication incidents there is another
+question: |
+  Is there another incident?
+subquestion: |
+  You have entered ${ quantity_noun(len(publication_incidents), 'incident') } so far.
+
+  ${ collapse_template(publication_incidents.collapsed_list_template) }
+fields:
+  - Do you want to add another incident?: publication_incidents.there_is_another
+    datatype: yesnoradio
+---
+id: calculate danger gender identity wording
+depends on:
+  - change_petitioner_name
+  - publication_danger_people
+  - publication_danger_who
+code: |
+  if (
+    change_petitioner_name
+    and users[0] in publication_danger_people
+    and len(publication_danger_people) == 1
+    and not publication_danger_who["someone_else"]
+  ):
     danger_identity_subject = "I am"
     danger_identity_object = "me"
-  elif danger_for_others_only:
+  elif not change_petitioner_name or users[0] not in publication_danger_people:
     danger_identity_subject = "my family member is"
     danger_identity_object = "my family"
   else:
     danger_identity_subject = "I am or my family member is"
     danger_identity_object = "me or my family"
-  danger_gender_default_text = (
-    "Public notice of this proceeding would reveal to the public that {} a transgender person. "
-    "Data from the 2015 U.S. Transgender Survey shows that nationally, nearly half of transgender people reported being verbally "
-    "harassed and 9% reported being physically attacked in the past year because of being transgender (2015 U.S. Transgender Survey). "
-    "The Human Rights Campaign reports at least 34 transgender and gender-nonconforming people were killed in the United States in "
-    "2022 (Epidemic of Violence 2022 Report, HRC). I request that you keep this name change proceedings confidential to avoid public "
-    "disclosure of transgender status which I fear, and the data shows, would increase the risk of {} experiencing violence."
-  ).format(danger_identity_subject, danger_identity_object)
 ---
+template: danger_gender_default_text
+content: |
+  Public notice of this proceeding would reveal to the public that ${ danger_identity_subject } a transgender person. Data from the 2015 U.S. Transgender Survey shows that nationally, nearly half of transgender people reported being verbally harassed and 9% reported being physically attacked in the past year because of being transgender (2015 U.S. Transgender Survey). The Human Rights Campaign reports at least 34 transgender and gender-nonconforming people were killed in the United States in 2022 (Epidemic of Violence 2022 Report, HRC). I request that you keep this name change proceedings confidential to avoid public disclosure of transgender status which I fear, and the data shows, would increase the risk of ${ danger_identity_object } experiencing violence.
+---
+id: danger gender identity statement
+depends on:
+  - publication_danger_reasons
+question: |
+  Violence
+subquestion: |
+  You said that this name change is related to gender identity and you are concerned about corresponding violence.
+
+  You can include the following statement in your form asking the judge not to publish notice.
+
+  <em id="suggested_danger_statement">${ danger_gender_default_text }</em>
+fields:
+  - Would you like to include this statement?: danger_gender_statement_choice
+    input type: radio
+    choices:
+      - Yes: default
+      - I want to edit the statement, or write my own statement about the risk of violence based on gender identity.: custom
+  - Please write your own statement below.: danger_gender_custom_text
+    input type: area
+    rows: 8
+    show if:
+      variable: danger_gender_statement_choice
+      is: custom
+  - html: |
+      <button type="button" id="copy_danger_statement" class="btn btn-outline-primary">Copy suggested statement into the text box</button>
+    show if:
+      variable: danger_gender_statement_choice
+      is: custom
+script: |
+  <script>
+    // Keep the copy button working if docassemble redraws the conditional fields, and avoid duplicate handlers when the screen is revisited.
+    // When clicked, copy the suggested danger statement into the custom text box so the user can edit it.
+    $(document)
+      .off("click.copyDangerStatement", "#copy_danger_statement")
+      .on("click.copyDangerStatement", "#copy_danger_statement", function() {
+        setField("danger_gender_custom_text", $("#suggested_danger_statement").text().trim());
+      });
+  </script>
+---
+template: discrimination_help
+subject: |
+  What is discrimination?
+content: |
+  **Discrimination is generally not allowed in:**
+
+  * Jobs (for example being fired, not being hired, being harassed at work)
+  * Housing
+  * Education
+  * Public accommodations (shops, restaurants, hotels)
+  * Public Services (service from state agencies, public benefits)
+
+  **Based on someone's:**
+
+  * Sex
+  * Gender identity
+  * Sexual orientation
+  * Race
+  * Ethnicity
+  * Color
+  * National origin
+  * Disability
+  * Religion
+  * Marital status
+  * Familial status
+---
+id: discrimination
+depends on:
+  - why_not_publish
+  - people_changing_names
+question: |
+  Discrimination
+subquestion: |
+  ${ collapse_template(discrimination_help) }
+fields:
+  - label: |
+      Who would be at risk of discrimination if notice of the name change is published?
+    field: discrimination_who
+    datatype: checkboxes
+    code: |
+      [
+        {person.instanceName: person.name.full(middle="full")}
+        for person in people_changing_names
+      ] + [{"someone_else": "Someone else"}]
+    none of the above: False
+    minlength: 1
+    validation messages:
+      minlength: |
+        Select at least one person who would be at risk of discrimination.
+  - Who else not listed above is at risk of discrimination?: discrimination_someone_else_name
+    js show if: |
+      val("discrimination_who['someone_else']")
+  - label: |
+      Why do you think there is a risk of discrimination? (Check all that apply)
+    field: discrimination_reasons
+    datatype: checkboxes
+    choices:
+      - There has been past discrimination against the above person, and I am afraid it will continue or get worse if notice is published.: past_person
+      - There has been past discrimination against other people in our community, and I am afraid it will happen to us if notice is published.: past_community
+      - This name change is related to gender identity and I am concerned about corresponding discrimination.: gender_identity
+    none of the above: False
+    minlength: 1
+    validation messages:
+      minlength: |
+        Select at least one reason there is a risk of discrimination.
+    js show if: |
+      val("discrimination_who").length > 0
+  - "Briefly describe the past discrimination against the above person:": discrimination_history_person
+    input type: area
+    rows: 5
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      val("discrimination_reasons['past_person']")
+  - note: |
+      Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      val("discrimination_reasons['past_person']")
+  - "Briefly describe the past discrimination against other people in your community:": discrimination_history_community
+    input type: area
+    rows: 5
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      val("discrimination_reasons['past_community']")
+  - note: |
+      Use complete sentences and proper punctuation. Your answer will appear on your form exactly how you enter it.
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      val("discrimination_reasons['past_community']")
+  - Do you want to say anything more to explain why publishing the name change information would increase the risk of discrimination?: discrimination_additional
+    datatype: yesnoradio
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      (
+        val("discrimination_reasons['past_person']") ||
+        val("discrimination_reasons['past_community']")
+      )
+  - 'Finish this sentence: “Publishing information about this name change would increase the risk of discrimination because…”': discrimination_additional_reason
+    input type: area
+    rows: 4
+    js show if: |
+      val("discrimination_who").length > 0 &&
+      (
+        val("discrimination_reasons['past_person']") ||
+        val("discrimination_reasons['past_community']")
+      ) &&
+      val("discrimination_additional")
+---
+id: calculate discrimination selections
+depends on:
+  - discrimination_who
+  - people_changing_names
 code: |
-  discrimination_for_petitioner_only = change_petitioner_name and users[0] in discrimination_people and len(discrimination_people) == 1 and not ("someone_else" in discrimination_selected_values)
-  discrimination_for_others_only = (not change_petitioner_name or users[0] not in discrimination_people)
-  if discrimination_for_petitioner_only:
+  discrimination_people = [
+    person
+    for person in people_changing_names
+    if discrimination_who[person.instanceName]
+  ]
+---
+id: calculate discrimination gender identity wording
+depends on:
+  - change_petitioner_name
+  - discrimination_people
+  - discrimination_who
+code: |
+  if (
+    change_petitioner_name
+    and users[0] in discrimination_people
+    and len(discrimination_people) == 1
+    and not discrimination_who["someone_else"]
+  ):
     discrimination_identity_subject = "I am"
     discrimination_identity_object = "me"
-  elif discrimination_for_others_only:
+  elif not change_petitioner_name or users[0] not in discrimination_people:
     discrimination_identity_subject = "my family member is"
     discrimination_identity_object = "my family"
   else:
     discrimination_identity_subject = "I am or my family member is"
     discrimination_identity_object = "me or my family"
-  discrimination_gender_default_text = (
-    "Public notice of this proceeding would reveal to the public that {} a transgender person. "
-    "Transgender individuals often face pervasive discrimination in multiple parts of their lives, including in employment and housing. "
-    "Data from the 2015 U.S. Transgender Survey shows that nationally, 19% of transgender people reported being fired, not hired, or "
-    "denied a promotion in the past year because they were transgender. 23% indicated they experienced housing discrimination in the "
-    "past year (2015 U.S. Transgender Survey). I request that you keep this name change proceedings confidential to avoid public "
-    "disclosure of transgender status which I fear, and the data shows, would likely result in {} experiencing discrimination and harassment."
-  ).format(discrimination_identity_subject, discrimination_identity_object)
 ---
-reconsider: True
-code: |
-  publication_harms_user_value = False
-  publication_harms_family_members_value = False
-  family_members_harmed_names = []
-  basis_of_fear_family_names = []
-  no_publication_detail_parts = []
-
-  if not publication_is_ok and why_not_publish["danger"]:
-    danger_names = [person.name.full(middle="full") for person in publication_danger_people]
-    if ("someone_else" in publication_danger_selected_values):
-      danger_names.append(publication_danger_someone_else_name)
-    danger_for_user = change_petitioner_name and users[0] in publication_danger_people
-    publication_harms_user_value = publication_harms_user_value or danger_for_user
-    danger_family_names = [
-      person.name.full(middle="full") for person in publication_danger_people
-      if person.instanceName != users[0].instanceName
-    ]
-    if ("someone_else" in publication_danger_selected_values):
-      danger_family_names.append(publication_danger_someone_else_name)
-    if danger_family_names:
-      publication_harms_family_members_value = True
-      basis_of_fear_family_names.extend(danger_family_names)
-      family_members_harmed_names.extend(danger_family_names)
-
-    danger_parts = []
-    if publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]:
-      if publication_danger_reasons["stalking"] and publication_danger_reasons["violence"]:
-        danger_type = "physical violence and stalking"
-      elif publication_danger_reasons["stalking"]:
-        danger_type = "stalking"
-      else:
-        danger_type = "physical violence"
-      danger_parts.append("{} have been the subject of {}. The following incidents occurred:".format(comma_and_list(danger_names), danger_type))
-      for incident_number, incident in enumerate(publication_incidents, start=1):
-        danger_parts.append("{}. {}".format(incident_number, incident.details.rstrip(". ") + "."))
-      future_reasons = []
-      if publication_danger_future_risk["find_family"]:
-        future_reasons.append("it would make it easier for the perpetrator of the past stalking or violence to find my family")
-      if publication_danger_future_risk["reveal_gender_identity"]:
-        future_reasons.append("it would allow the perpetrator of the past stalking or violence to find out my family member's gender identity")
-      if future_reasons:
-        danger_parts.append("Publication would increase the danger in the future because {}.".format(comma_and_list(future_reasons)))
-    if publication_danger_reasons["gender_identity"]:
-      danger_parts.append(danger_gender_default_text if danger_gender_statement_choice == "default" else danger_gender_custom_text.rstrip(". ") + ".")
-    if publication_danger_reasons["other"]:
-      danger_parts.append("There is a risk of danger if information about this name change is published because {}.".format(publication_danger_other_reason.rstrip(". ")))
-    no_publication_detail_parts.append("Danger or greater likelihood of physical danger:\n" + "\n\n".join(danger_parts))
-
-  if not publication_is_ok and why_not_publish["discrimination"]:
-    discrimination_names = [person.name.full(middle="full") for person in discrimination_people]
-    if ("someone_else" in discrimination_selected_values):
-      discrimination_names.append(discrimination_someone_else_name)
-    discrimination_for_user = change_petitioner_name and users[0] in discrimination_people
-    publication_harms_user_value = publication_harms_user_value or discrimination_for_user
-    discrimination_family_names = [
-      person.name.full(middle="full") for person in discrimination_people
-      if person.instanceName != users[0].instanceName
-    ]
-    if ("someone_else" in discrimination_selected_values):
-      discrimination_family_names.append(discrimination_someone_else_name)
-    if discrimination_family_names:
-      publication_harms_family_members_value = True
-      family_members_harmed_names.extend(discrimination_family_names)
-      basis_of_fear_family_names.extend(discrimination_family_names)
-
-    discrimination_parts = []
-    if ("past_person" in discrimination_reason_values):
-      discrimination_parts.append("{} already experienced discrimination. {}. This discrimination is likely to continue or worsen if a notice is published or the record of the proceeding is available for access.".format(comma_and_list(discrimination_names), discrimination_history_person.rstrip(". ")))
-    if ("past_community" in discrimination_reason_values):
-      discrimination_parts.append("There has been past discrimination against other people in the community. {}. If a notice is published or the record of the proceeding is available for access, {} will be placed at risk of such discrimination.".format(discrimination_history_community.rstrip(". "), comma_and_list(discrimination_names)))
-    if ("gender_identity" in discrimination_reason_values):
-      discrimination_parts.append(discrimination_gender_default_text if discrimination_gender_statement_choice == "default" else discrimination_gender_custom_text.rstrip(". ") + ".")
-    if discrimination_additional:
-      discrimination_parts.append("Publishing information about this name change would increase the risk of discrimination because {}.".format(discrimination_additional_reason.rstrip(". ")))
-    no_publication_detail_parts.append("Risk of unlawful discrimination or retaliation:\n" + "\n\n".join(discrimination_parts))
-
-  # Preserve the order in which names first appear and remove duplicates.
-  family_members_harmed_names = list(dict.fromkeys(family_members_harmed_names))
-  basis_of_fear_family_names = list(dict.fromkeys(basis_of_fear_family_names))
-  family_members_harmed_by_publication_value = comma_and_list(family_members_harmed_names)
-  basis_of_fear_family_members_list_value = comma_and_list(basis_of_fear_family_names)
-  no_publication_and_basis_of_fear_details_value = "\n\n".join(no_publication_detail_parts)
+template: discrimination_gender_default_text
+content: |
+  Public notice of this proceeding would reveal to the public that ${ discrimination_identity_subject } a transgender person. Transgender individuals often face pervasive discrimination in multiple parts of their lives, including in employment and housing. Data from the 2015 U.S. Transgender Survey shows that nationally, 19% of transgender people reported being fired, not hired, or denied a promotion in the past year because they were transgender. 23% indicated they experienced housing discrimination in the past year (2015 U.S. Transgender Survey). I request that you keep this name change proceedings confidential to avoid public disclosure of transgender status which I fear, and the data shows, would likely result in ${ discrimination_identity_object } experiencing discrimination and harassment.
 ---
-id: DownloadScreen
-event: MLH_download
+id: discrimination gender identity statement
+depends on:
+  - discrimination_reasons
 question: |
-  Get your ${ MLH_form_type }
+  Discrimination
 subquestion: |
-  You can **view**, **download**, or **e-mail** your ${ MLH_form_type } to yourself below. Tap the "✎ Review / Edit" button to fix any mistakes.
+  You said that this name change is related to gender identity and you are concerned about corresponding discrimination.
 
-  ${ optional_download_message }
-    
-  ## Download or e-mail your ${ MLH_form_type }
+  You can include the following statement in your form asking the judge not to publish notice.
 
-  ${ action_button_html(url_action('review_full'), label='✎ Review / Edit', color='info') }
-  
-  ${ al_user_bundle.download_list_html() }
-
-  ${ al_user_bundle.send_button_html(show_editable_checkbox=False) }
-  
-  ## Take our quick survey!
-  Answer below or [open the survey in a new tab](${ survey_link_url_only }).
-  ${ survey_embed_script }
-progress: 100
----
-objects:
-  - petition_for_name_change_pc51: ALDocument.using(
-      title="Petition for Name Change - PC 51",
-      filename="petition_for_name_change_pc_51"
-      )
-  - petition_for_name_change_pc51c: ALDocument.using(
-      title="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
-      filename="petition_for_name_change_and_ex_parte_request_for_nonpublication_and_confidential_record_-_pc_51c"
-      )
-  - request_hearing_dismissal_pc162: ALDocument.using(
-      title="Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162",
-      filename="request_hearing_dismissal_pc162"
-      )
-  - order_denial_request_nonpublication_pc163: ALDocument.using(
-      title="Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163",
-      filename="order_denial_request_nonpublication_pc163"
-      )
-  - minors_consent_to_name_change_pc51b: ALDocument.using(
-      title="Minor's Consent to Name Change - PC 51b",
-      filename="minors_consent_to_name_change_pc51b"
-      )
-  - notice_of_hearing_pc562: ALDocument.using(
-      title="Notice of Hearing - PC 562",
-      filename="notice_of_hearing_pc562"
-      )
----
-code: |
-  petition_for_name_change_pc51.enabled = publication_is_ok
-  petition_for_name_change_pc51c.enabled = not publication_is_ok
----
-objects:
-  - al_user_bundle: ALDocumentBundle.using(
-      elements=[
-        petition_for_name_change_pc51,
-        petition_for_name_change_pc51c
-      ],
-      filename="Michigan Name Change --all forms",
-      title="All forms and instructions",
-      enabled=True
-      )
-  - al_court_bundle: ALDocumentBundle.using(
-      elements=[
-        petition_for_name_change_pc51,
-        petition_for_name_change_pc51c
-      ],
-      filename="Michigan Name Change --all forms",
-      title="All forms",
-      enabled=True
-      )
----
-attachment:
-  - name: Petition for Name Change
-    filename: petition_for_name_change_pc51
-    variable name: petition_for_name_change_pc51[i]
-    pdf template file: petition_for_name_change_pc51.pdf
-    #pdftk: True
-    editable: False
-    skip undefined: False
-    fields:
-      - trial_court: ${ the_court.number }
-      - case_number: ${ "" }
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
-      - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
-      - petitioner_block: |
-          ${ users[0].name.full(middle="full") }
-          ${ users[0].address.line_one() }
-          ${ users[0].address.line_two() }
-          ${ phone_number_formatted(users[0].phone_number) }
-          
-      - petitioners_attorney_block:
-        
-      - has_previous_case: ${ prior_family_cases.there_are_any }
-      - previous_case_court: ${ 'See "Confidential Case Inventory"' if prior_family_cases.there_are_any else "" }
-      - previous_case_number:
-      - judge:
-      - previously_filed_case_remains_pending:
-      - previously_filed_case_no_longer_pending:
-        
-      - name_change_for: ${ True }
-      - name_change_for_married_user: ${ (change_petitioner_name and change_children_names) or change_spouse_name }
-      - name_change_for_spouse: ${ change_spouse_name }
-      - name_change_for_minor_children: ${ change_petitioner_name and change_children_names }
-      - name_change_for_adult_only: ${ change_petitioner_name and not change_spouse_name and not change_children_names and (not petitioner_is_minor or emancipated_minor) }
-      - emancipated_minor_note: ${ "(Emancipated minor)" if petitioner_is_minor and emancipated_minor else "" }
-      - name_change_for_minor_only: ${ (petitioner_is_minor and not emancipated_minor) or (change_children_names and not change_petitioner_name) }
-      - includes_request_for_minor: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
-        
-      - first_parent_name: ${ (minor_parent_one.name.full(middle="full") + (" - Deceased" if not minor_parent_one.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else (users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" else "") }
-      - first_parent_is_deceased: ${ ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_one.is_alive }
-        
-      - second_parent_name: ${ (minor_parent_two.name.full(middle="full") + (" - Deceased" if not minor_parent_two.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else ((children_other_parent.name.full(middle="full") + (" - Deceased" if not children_other_parent.is_alive else "")) if change_children_names and petitioner_relationship_to_children == "biological" else "") }
-      - second_parent_is_deceased: ${ (((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_two.is_alive) or (change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent.is_alive) }
-      - minor_guardian_name: ${ minor_guardian.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian else "" }
-      - mentally_incompetent_parent_guardian:
-        
-      - minor_consent: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
-        
-      - consent_parents_jointly: ${ ((petitioner_is_minor and not emancipated_minor) and minor_parent_one.is_alive and minor_parent_two.is_alive and minor_parent_one.agrees_to_name_change and minor_parent_two.agrees_to_name_change) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and children_other_parent.agrees_to_name_change) }
-      - consent_sole_surviving_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive))) or (change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent.is_alive) }
-      - consent_only_available_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive) or (minor_parent_one.is_alive and minor_parent_two.is_alive and ((minor_parent_one.agrees_to_name_change and not minor_parent_two.has_legal_custody) or (minor_parent_two.agrees_to_name_change and not minor_parent_one.has_legal_custody))))) or (change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and (not children_other_parent.is_alive or not children_other_parent.has_joint_legal_custody)) }
-      - consent_guardian: ${ (change_children_names and petitioner_relationship_to_children == "guardian") or ((petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian) }
-      - consent_guardian_of_mentally_incompetent_parent:
-        
-      - reason_for_name_change: ${ reason_for_name_change }
-        
-      - petitioner_has_criminal_record: ${ change_petitioner_name and "petitioner" in people_with_criminal_records.true_values() }
-      - petitioner_no_criminal_record: ${ change_petitioner_name and "petitioner" not in people_with_criminal_records.true_values() }
-      - petitioner_criminal_record: ${ "; ".join("{} ({})".format(record.charge, record.date) for record in criminal_records if record.person == "petitioner") }
-        
-      - petitioner_has_spouse_or_child: ${ change_spouse_name or change_children_names }
-        
-      - spouse_or_child_no_criminal_record: ${ (change_spouse_name or change_children_names) and not any(subject in people_with_criminal_records.true_values() for subject in ("spouse", "minor_child")) }
-      - spouse_or_child_has_no_criminal_record: ${ any(subject in people_with_criminal_records.true_values() for subject in ("spouse", "minor_child")) }
-      - spouse_or_child_criminal_record: >-
-          ${ "; ".join(
-          "{}: {}".format(label, "; ".join("{} ({})".format(record.charge, record.date) for record in criminal_records if record.person == subject))
-          for subject, label in (("spouse", "Spouse"), ("minor_child", "A minor child"))
-          if any(record.person == subject for record in criminal_records)
-          ) }
-      - case_number__1:
-        
-      - consent_from_custodial_parent: ${ ((petitioner_is_minor and not emancipated_minor) and minor_custody_exception_applies) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and not children_other_parent.agrees_to_name_change and (children_other_parent.failed_contact_two_years or children_other_parent.abuse_conviction or children_other_parent.murder_conviction)) }
-        
-      - noncustodial_parent_failed_to_have_relationship: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.failed_contact_two_years) }
-      - noncustodial_parent_failed_to_comply_with_support_order: ${ (petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years and minor_parent_one.support_failure_type == "support_order") or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years and minor_parent_two.support_failure_type == "support_order")) }
-      - noncustodial_parent_failed_to_provide_support_without_order: ${ (petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years and minor_parent_one.support_failure_type == "no_support_order") or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years and minor_parent_two.support_failure_type == "no_support_order")) }
-      - noncustodial_parent_has_abuse_conviction: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.abuse_conviction) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.abuse_conviction))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.abuse_conviction) }
-      - noncustodial_parent_has_murder_conviction: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.murder_conviction) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.murder_conviction))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.murder_conviction) }
-        
-      - petitioner_old_first_name: ${ users[0].name.first if change_petitioner_name else "" }
-      - petitioner_old_middle_name: ${ users[0].name.middle if change_petitioner_name else "" }
-      - petitioner_old_last_name: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
-      - petitioner_new_first_name: ${ users[0].new_name.first if change_petitioner_name else "" }
-      - petitioner_new_middle_name: ${ users[0].new_name.middle if change_petitioner_name else "" }
-      - petitioner_new_last_name: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
-        
-      - spouse_old_first_name: ${ spouse.name.first if change_spouse_name else "" }
-      - spouse_old_middle_name: ${ spouse.name.middle if change_spouse_name else "" }
-      - spouse_old_last_name: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
-      - spouse_new_first_name: ${ spouse.new_name.first if change_spouse_name else "" }
-      - spouse_new_middle_name: ${ spouse.new_name.middle if change_spouse_name else "" }
-      - spouse_new_last_name: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
-        
-      - minor_child1_old_first_name: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
-      - minor_child1_old_middle_name: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
-      - minor_child1_old_last_name: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_first_name: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_middle_name: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_last_name: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
-        
-      - minor_child2_old_first_name: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
-      - minor_child2_old_middle_name: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
-      - minor_child2_old_last_name: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_first_name: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_middle_name: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_last_name: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
-        
-      - wants_new_birth_certifcate: ${ birth_certificate_option == "option_two" }
-      - new_birth_certificate_sealed_names: ${ comma_and_list([person.name.full(middle="full") for person in people_for_sealed_birth_certificate]) if birth_certificate_option == "option_two" else "" }
-        
-      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
-      - petitioner_signature: |
-          % if MLH_esign and MLH_esign_supported:
-          /s/ ${ users[0].name.full(middle="full") }
-          % else:
-          ${ "" }
-          % endif
-      - petitioner_signature_esign_cite: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
-      - attorney_signature: ${ "Self-represented" }
-      - case_number__2:
-        
-      - first_parent_or_guardian_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if change_children_names and MLH_esign and MLH_esign_supported else "" }
-      - first_parent_or_guardian_signature: |
-          % if change_children_names and MLH_esign and MLH_esign_supported:
-          /s/ ${ users[0].name.full(middle="full") }
-          % else:
-          ${ "" }
-          % endif
-      - first_parent_signature_esign_cite: ${ MLH_esign_tag if change_children_names and MLH_esign and MLH_esign_supported else "" }
-      - first_parent_or_guardian_name: ${ users[0].name.full(middle="full") if change_children_names else (minor_first_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_address_line_one: ${ users[0].address.line_one() if change_children_names else (minor_first_signing_parent.address.line_one() if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_address_line_two: ${ users[0].address.line_two() if change_children_names else (minor_first_signing_parent.address.line_two() if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_phone_number: ${ phone_number_formatted(users[0].phone_number) if change_children_names else (phone_number_formatted(minor_first_signing_parent.phone_number) if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent.phone_number else "") }
-
-      - second_parent_or_guardian_name: ${ children_other_parent.name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and children_other_parent.agrees_to_name_change else (minor_second_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent else "") }
-      - second_parent_or_guardian_address_line_one: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one() }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_one() if other_parent_address_same_as_user else other_parent.address.line_one() }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
-          ${ minor_second_signing_parent.address.line_one() }
-          % endif
-      - second_parent_or_guardian_address_line_two: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two() }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_two() if other_parent_address_same_as_user else other_parent.address.line_two() }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
-          ${ minor_second_signing_parent.address.line_two() }
-          % endif
-      - second_parent_or_guardian_phone_number: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change and spouse.phone_number:
-          ${ phone_number_formatted(spouse.phone_number) }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change and other_parent.phone_number:
-          ${ phone_number_formatted(other_parent.phone_number) }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent and minor_second_signing_parent.phone_number:
-          ${ phone_number_formatted(minor_second_signing_parent.phone_number) }
-          % endif
-      
-      - consenting_spouse_name: ${ spouse.name.full(middle="full") if change_spouse_name else "" }
-      - consenting_spouse_address_line_one: ${ (users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one()) if change_spouse_name else "" }
-      - consenting_spouse_address_line_two: ${ (users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two()) if change_spouse_name else "" }
-      - consenting_spouse_phone_number: ${ spouse.phone_numbers() if change_spouse_name else "" }
-        
-      - attorney_signature__1:
-      - attorney_name:
-      - attorney_bar_number:
-      - attorney_address_line_one:
-      - attorney_address_line_two:
-      - attorney_phone_number:
-        
-      - consenting_minor1_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - consenting_minor1_signature: ${ "/s/ " + users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - minor_signature_esign_cite: ${ MLH_esign_tag if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - consenting_minor1_name: ${ users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor else "" }
-        
-      - consenting_minor2_name:
----
-attachment:
-  - name: Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c
-    filename: petition_for_name_change_pc51c
-    variable name: petition_for_name_change_pc51c[i]
-    pdf template file: petition_for_name_change_pc51c.pdf
-    #pdftk: True
-    editable: False
-    skip undefined: False
-    fields:
-      - trial_court: ${ the_court.number }
-      - case_number:
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
-      - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
-        
-      - petitioner_block: |
-          ${ users[0].name.full(middle="full") }
-          ${ users[0].address.line_one() }
-          ${ users[0].address.line_two() }
-          ${ phone_number_formatted(users[0].phone_number) }
-      - petitioners_attorney_block:
-        
-      - has_previous_case: ${ prior_family_cases.there_are_any }
-      - previous_case_court: ${ 'See "Confidential Case Inventory"' if prior_family_cases.there_are_any else "" }
-        
-      - previous_case_number:
-      - judge:
-      - previously_filed_case_remains_pending:
-      - previously_filed_case_no_longer_pending:
-        
-      - name_change_for: ${ True }
-      - name_change_for_married_user: ${ (change_petitioner_name and change_children_names) or change_spouse_name }
-      - name_change_for_spouse: ${ change_spouse_name }
-      - name_change_for_minor_children: ${ change_petitioner_name and change_children_names }
-      - name_change_for_adult_only: ${ change_petitioner_name and not change_spouse_name and not change_children_names and (not petitioner_is_minor or emancipated_minor) }
-      - emancipated_minor_note: ${ "(Emancipated minor)" if petitioner_is_minor and emancipated_minor else "" }
-      - name_change_for_minor_only: ${ (petitioner_is_minor and not emancipated_minor) or (change_children_names and not change_petitioner_name) }
-      - includes_request_for_minor: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
-        
-      - first_parent_name: ${ (minor_parent_one.name.full(middle="full") + (" - Deceased" if not minor_parent_one.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else (users[0].name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" else "") }
-      - first_parent_is_deceased: ${ ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_one.is_alive }
-        
-      - second_parent_name: ${ (minor_parent_two.name.full(middle="full") + (" - Deceased" if not minor_parent_two.is_alive else "")) if ((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) else ((children_other_parent.name.full(middle="full") + (" - Deceased" if not children_other_parent.is_alive else "")) if change_children_names and petitioner_relationship_to_children == "biological" else "") }
-      - second_parent_is_deceased: ${ (((petitioner_is_minor and not emancipated_minor) or (change_children_names and petitioner_relationship_to_children == "guardian")) and not minor_parent_two.is_alive) or (change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent.is_alive) }
-        
-      - minor_guardian_name: ${ minor_guardian.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian else "" }
-      - mentally_incompetent_parent_guardian:
-      - minor_consent: ${ (petitioner_is_minor and not emancipated_minor) or change_children_names }
-        
-      - consent_parents_jointly: ${ ((petitioner_is_minor and not emancipated_minor) and minor_parent_one.is_alive and minor_parent_two.is_alive and minor_parent_one.agrees_to_name_change and minor_parent_two.agrees_to_name_change) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and children_other_parent.agrees_to_name_change) }
-      - consent_sole_surviving_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive))) or (change_children_names and petitioner_relationship_to_children == "biological" and not children_other_parent.is_alive) }
-      - consent_only_available_parent: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and minor_parent_one.agrees_to_name_change and not minor_parent_two.is_alive) or (minor_parent_two.is_alive and minor_parent_two.agrees_to_name_change and not minor_parent_one.is_alive) or (minor_parent_one.is_alive and minor_parent_two.is_alive and ((minor_parent_one.agrees_to_name_change and not minor_parent_two.has_legal_custody) or (minor_parent_two.agrees_to_name_change and not minor_parent_one.has_legal_custody))))) or (change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and (not children_other_parent.is_alive or not children_other_parent.has_joint_legal_custody)) }
-      - consent_guardian: ${ (change_children_names and petitioner_relationship_to_children == "guardian") or ((petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent is minor_guardian) }
-      - consent_guardian_of_mentally_incompetent_parent:
-        
-      - reason_for_name_change: ${ reason_for_name_change }
-        
-      - petitioner_has_criminal_record: ${ change_petitioner_name and "petitioner" in people_with_criminal_records.true_values() }
-      - petitioner_no_criminal_record: ${ change_petitioner_name and "petitioner" not in people_with_criminal_records.true_values() }
-      - petitioner_criminal_record: ${ "; ".join("{} ({})".format(record.charge, record.date) for record in criminal_records if record.person == "petitioner") }
-      - petitioner_has_spouse_or_child: ${ change_spouse_name or change_children_names }
-        
-      - spouse_or_child_no_criminal_record: ${ (change_spouse_name or change_children_names) and not any(subject in people_with_criminal_records.true_values() for subject in ("spouse", "minor_child")) }
-      - spouse_or_child_has_no_criminal_record: ${ any(subject in people_with_criminal_records.true_values() for subject in ("spouse", "minor_child")) }
-      - spouse_or_child_criminal_record: >-
-          ${ "; ".join(
-          "{}: {}".format(label, "; ".join("{} ({})".format(record.charge, record.date) for record in criminal_records if record.person == subject))
-          for subject, label in (("spouse", "Spouse"), ("minor_child", "A minor child"))
-          if any(record.person == subject for record in criminal_records)
-          ) }
-          
-      - case_number__1:
-        
-      - consent_from_custodial_parent: ${ ((petitioner_is_minor and not emancipated_minor) and minor_custody_exception_applies) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and not children_other_parent.agrees_to_name_change and (children_other_parent.failed_contact_two_years or children_other_parent.abuse_conviction or children_other_parent.murder_conviction)) }
-        
-      - noncustodial_parent_failed_to_have_relationship: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.failed_contact_two_years) }
-      - noncustodial_parent_failed_to_comply_with_support_order: ${ (petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years and minor_parent_one.support_failure_type == "support_order") or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years and minor_parent_two.support_failure_type == "support_order")) }
-      - noncustodial_parent_failed_to_provide_support_without_order: ${ (petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.failed_contact_two_years and minor_parent_one.support_failure_type == "no_support_order") or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.failed_contact_two_years and minor_parent_two.support_failure_type == "no_support_order")) }
-      - noncustodial_parent_has_abuse_conviction: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.abuse_conviction) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.abuse_conviction))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.abuse_conviction) }
-      - noncustodial_parent_has_murder_conviction: ${ ((petitioner_is_minor and not emancipated_minor) and ((minor_parent_one.is_alive and not minor_parent_one.has_legal_custody and not minor_parent_one.agrees_to_name_change and minor_parent_one.murder_conviction) or (minor_parent_two.is_alive and not minor_parent_two.has_legal_custody and not minor_parent_two.agrees_to_name_change and minor_parent_two.murder_conviction))) or (change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and not children_other_parent.has_joint_legal_custody and children_other_parent.murder_conviction) }
-        
-      - petitioner_old_first_name: ${ users[0].name.first if change_petitioner_name else "" }
-      - petitioner_old_middle_name: ${ users[0].name.middle if change_petitioner_name else "" }
-      - petitioner_old_last_name: ${ (users[0].name.last + (", " + users[0].name.suffix if users[0].name.suffix else "")) if change_petitioner_name else "" }
-      - petitioner_new_first_name: ${ users[0].new_name.first if change_petitioner_name else "" }
-      - petitioner_new_middle_name: ${ users[0].new_name.middle if change_petitioner_name else "" }
-      - petitioner_new_last_name: ${ (users[0].new_name.last + (", " + users[0].new_name.suffix if users[0].new_name.suffix else "")) if change_petitioner_name else "" }
-      - spouse_old_first_name: ${ spouse.name.first if change_spouse_name else "" }
-      - spouse_old_middle_name: ${ spouse.name.middle if change_spouse_name else "" }
-      - spouse_old_last_name: ${ (spouse.name.last + (", " + spouse.name.suffix if spouse.name.suffix else "")) if change_spouse_name else "" }
-      - spouse_new_first_name: ${ spouse.new_name.first if change_spouse_name else "" }
-      - spouse_new_middle_name: ${ spouse.new_name.middle if change_spouse_name else "" }
-      - spouse_new_last_name: ${ (spouse.new_name.last + (", " + spouse.new_name.suffix if spouse.new_name.suffix else "")) if change_spouse_name else "" }
-        
-      - minor_child1_old_first_name: ${ children[0].name.first if change_children_names and len(children) > 0 else "" }
-      - minor_child1_old_middle_name: ${ children[0].name.middle if change_children_names and len(children) > 0 else "" }
-      - minor_child1_old_last_name: ${ (children[0].name.last + (", " + children[0].name.suffix if children[0].name.suffix else "")) if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_first_name: ${ children[0].new_name.first if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_middle_name: ${ children[0].new_name.middle if change_children_names and len(children) > 0 else "" }
-      - minor_child1_new_last_name: ${ (children[0].new_name.last + (", " + children[0].new_name.suffix if children[0].new_name.suffix else "")) if change_children_names and len(children) > 0 else "" }
-        
-      - minor_child2_old_first_name: ${ children[1].name.first if change_children_names and len(children) > 1 else "" }
-      - minor_child2_old_middle_name: ${ children[1].name.middle if change_children_names and len(children) > 1 else "" }
-      - minor_child2_old_last_name: ${ (children[1].name.last + (", " + children[1].name.suffix if children[1].name.suffix else "")) if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_first_name: ${ children[1].new_name.first if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_middle_name: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
-      - minor_child2_new_last_name: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
-        
-      - minor_child3_old_first_name: ${ children[2].name.first if change_children_names and len(children) > 2 else "" }
-      - minor_child3_old_middle_name: ${ children[2].name.middle if change_children_names and len(children) > 2 else "" }
-      - minor_child3_old_last_name: ${ (children[2].name.last + (", " + children[2].name.suffix if children[2].name.suffix else "")) if change_children_names and len(children) > 2 else "" }
-      - minor_child3_new_first_name: ${ children[2].new_name.first if change_children_names and len(children) > 2 else "" }
-      - minor_child3_new_middle_name: ${ children[2].new_name.middle if change_children_names and len(children) > 2 else "" }
-      - minor_child3_new_last_name: ${ (children[2].new_name.last + (", " + children[2].new_name.suffix if children[2].new_name.suffix else "")) if change_children_names and len(children) > 2 else "" }
-        
-      - wants_new_birth_certifcate: ${ birth_certificate_option == "option_two" }
-      - new_birth_certificate_sealed_names: ${ comma_and_list([person.name.full(middle="full") for person in people_for_sealed_birth_certificate]) if birth_certificate_option == "option_two" else "" }
-      - signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
-      - petitioner_signature: |
-          % if MLH_esign and MLH_esign_supported:
-          /s/ ${ users[0].name.full(middle="full") }
-          % else:
-          ${ "" }
-          % endif
-      - petitioner_signature_esign_cite: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
-      - attorney_signature: ${ "Self-represented" }
-      - case_number__2:
-      - no_publication_of_notice: ${ not publication_is_ok }
-      - publication_harms_user: ${ publication_harms_user_value }
-      - publication_harms_family_members: ${ publication_harms_family_members_value }
-      - family_members_harmed_by_publication: ${ family_members_harmed_by_publication_value }
-      - publication_has_physical_danger: ${ not publication_is_ok and why_not_publish["danger"] }
-      - publication_has_discrimination_or_retaliation: ${ not publication_is_ok and why_not_publish["discrimination"] }
-      - no_publication_basis_of_fear: ${ not publication_is_ok and (why_not_publish["danger"] or why_not_publish["discrimination"]) }
-      - no_publication_basis_of_fear_user: ${ not publication_is_ok and publication_harms_user_value }
-      - no_publication_basis_of_fear_family_members: ${ not publication_is_ok and publication_harms_family_members_value }
-      - basis_of_fear_family_members_list: ${ basis_of_fear_family_members_list_value }
-      - is_victim_of_crime: ${ not publication_is_ok and why_not_publish["danger"] and (publication_danger_reasons["stalking"] or publication_danger_reasons["violence"]) }
-      - is_affirming_gender_identity: ${ not publication_is_ok and ((why_not_publish["danger"] and publication_danger_reasons["gender_identity"]) or (why_not_publish["discrimination"] and ("gender_identity" in discrimination_reason_values))) }
-      - other_basis_of_fear: ${ not publication_is_ok and ((why_not_publish["danger"] and publication_danger_reasons["other"]) or (why_not_publish["discrimination"] and ("past_person" in discrimination_reason_values or "past_community" in discrimination_reason_values or discrimination_additional))) }
-      - no_publication_and_basis_of_fear_details: ${ no_publication_and_basis_of_fear_details_value }
-      - signature_date__1: ${ format_date(signature_date, format="MM/dd/yyyy") if MLH_esign and MLH_esign_supported else "" }
-      - petitioner_signature__1: |
-          % if MLH_esign and MLH_esign_supported:
-          /s/ ${ users[0].name.full(middle="full") }
-          % else:
-          ${ "" }
-          % endif
-      - petitioner_signature_esign_cite__1: ${ MLH_esign_tag if MLH_esign and MLH_esign_supported else "" }
-      - petitioner_printed_name: ${ users[0].name.full(middle="full") }
-      - case_number__3:
-        
-      - first_parent_or_guardian_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if change_children_names and MLH_esign and MLH_esign_supported else "" }
-      - first_parent_or_guardian_signature: |
-          % if change_children_names and MLH_esign and MLH_esign_supported:
-          /s/ ${ users[0].name.full(middle="full") }
-          % else:
-          ${ "" }
-          % endif
-      - first_parent_signature_esign_cite: ${ MLH_esign_tag if change_children_names and MLH_esign and MLH_esign_supported else "" }
-      - first_parent_or_guardian_name: ${ users[0].name.full(middle="full") if change_children_names else (minor_first_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_address_line_one: ${ users[0].address.line_one() if change_children_names else (minor_first_signing_parent.address.line_one() if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_address_line_two: ${ users[0].address.line_two() if change_children_names else (minor_first_signing_parent.address.line_two() if (petitioner_is_minor and not emancipated_minor) else "") }
-      - first_parent_or_guardian_phone_number: ${ phone_number_formatted(users[0].phone_number) if change_children_names else (phone_number_formatted(minor_first_signing_parent.phone_number) if (petitioner_is_minor and not emancipated_minor) and minor_first_signing_parent.phone_number else "") }
-        
-      - second_parent_or_guardian_name: ${ children_other_parent.name.full(middle="full") if change_children_names and petitioner_relationship_to_children == "biological" and children_other_parent.is_alive and children_other_parent.agrees_to_name_change else (minor_second_signing_parent.name.full(middle="full") if (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent else "") }
-      - second_parent_or_guardian_address_line_one: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one() }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_one() if other_parent_address_same_as_user else other_parent.address.line_one() }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
-          ${ minor_second_signing_parent.address.line_one() }
-          % endif
-      - second_parent_or_guardian_address_line_two: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two() }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change:
-          ${ users[0].address.line_two() if other_parent_address_same_as_user else other_parent.address.line_two() }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent:
-          ${ minor_second_signing_parent.address.line_two() }
-          % endif
-      - second_parent_or_guardian_phone_number: |
-          % if change_children_names and petitioner_relationship_to_children == "biological" and spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change and spouse.phone_number:
-          ${ phone_number_formatted(spouse.phone_number) }
-          % elif change_children_names and petitioner_relationship_to_children == "biological" and not spouse_is_other_parent and children_other_parent.is_alive and children_other_parent.whereabouts_known and children_other_parent.agrees_to_name_change and other_parent.phone_number:
-          ${ phone_number_formatted(other_parent.phone_number) }
-          % elif (petitioner_is_minor and not emancipated_minor) and minor_second_signing_parent and minor_second_signing_parent.phone_number:
-          ${ phone_number_formatted(minor_second_signing_parent.phone_number) }
-          % endif
-          
-      - consenting_spouse_name: ${ spouse.name.full(middle="full") if change_spouse_name else "" }
-      - consenting_spouse_address_line_one: ${ (users[0].address.line_one() if spouse_address_same_as_user else spouse.address.line_one()) if change_spouse_name else "" }
-      
-      - consenting_spouse_address_line_two: ${ (users[0].address.line_two() if spouse_address_same_as_user else spouse.address.line_two()) if change_spouse_name else "" }
-      - consenting_spouse_phone_number: ${ spouse.phone_numbers() if change_spouse_name else "" }
-        
-      - attorney_signature__1:
-      - attorney_name:
-      - attorney_bar_number:
-      - attorney_address_line_one:
-      - attorney_address_line_two:
-      - attorney_phone_number:
-        
-      - consenting_minor1_signature_date: ${ format_date(signature_date, format="MM/dd/yyyy") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - consenting_minor1_signature: ${ "/s/ " + users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - minor_signature_esign_cite: ${ MLH_esign_tag if petitioner_is_minor and not emancipated_minor and MLH_esign and MLH_esign_supported else "" }
-      - consenting_minor1_name: ${ users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor else "" }
-        
-      - consenting_minor2_name:
----
-attachment:
-  - name: Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
-    filename: request_hearing_dismissal_pc162
-    variable name: request_hearing_dismissal_pc162[i]
-    pdf template file: request_hearing_dismissal_pc162.pdf
-    editable: False
-    skip undefined: True
-    fields:
-      - trial_court: ${ the_court.number }
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
-      - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
-      - petitioner_block: |
-          ${ users[0].name.full(middle="full") }
-          ${ users[0].address.line_one() }
-          ${ users[0].address.line_two() }
-          ${ phone_number_formatted(users[0].phone_number) }
----
-attachment:
-  - name: Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163
-    filename: order_denial_request_nonpublication_pc163
-    variable name: order_denial_request_nonpublication_pc163[i]
-    pdf template file: order_denial_request_nonpublication_pc163.pdf
-    editable: False
-    skip undefined: True
-    fields:
-      - trial_court: ${ the_court.number }
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
-      - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
----
-attachment:
-  - name: Minor's Consent to Name Change - PC 51b
-    filename: minors_consent_to_name_change_pc51b
-    variable name: minors_consent_to_name_change_pc51b[i]
-    pdf template file: minors_consent_to_name_change_pc51b.pdf
-    editable: False
-    skip undefined: True
-    fields:
-      - trial_court: ${ the_court.number }
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
-      - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
-      - consenting_minor_name: ${ users[0].name.full(middle="full") if petitioner_is_minor and not emancipated_minor else "" }
----
-attachment:
-  - name: Notice of Hearing - PC 562
-    filename: notice_of_hearing_pc562
-    variable name: notice_of_hearing_pc562[i]
-    pdf template file: notice_of_hearing_pc562.pdf
-    editable: False
-    skip undefined: True
-    fields:
-      - trial_court_county: ${ the_court.address.county.upper() }
-      - list_of_users_current_names: ${ comma_and_list([person.name.full(middle="full") for person in people_changing_names]) }
-      - purpose_of_hearing: ${ "" }
-      - petitioner_printed_name: ${ users[0].name.full(middle="full") }
-      - petitioner_address_line1: ${ users[0].address.line_one() }
-      - petitioner_address_line2: ${ users[0].address.line_two() }
-      - petitioner_phone: ${ phone_number_formatted(users[0].phone_number) }
+  <em id="suggested_discrimination_statement">${ discrimination_gender_default_text }</em>
+fields:
+  - Would you like to include this statement?: discrimination_gender_statement_choice
+    input type: radio
+    choices:
+      - Yes: default
+      - I want to edit the statement, or write my own statement about the risk of discrimination based on gender identity.: custom
+  - Please write your own statement below.: discrimination_gender_custom_text
+    input type: area
+    rows: 8
+    show if:
+      variable: discrimination_gender_statement_choice
+      is: custom
+  - html: |
+      <button type="button" id="copy_discrimination_statement" class="btn btn-outline-primary">Copy suggested statement into the text box</button>
+    show if:
+      variable: discrimination_gender_statement_choice
+      is: custom
+script: |
+  <script>
+    // Keep the copy button working if docassemble redraws the conditional fields, and avoid duplicate handlers when the screen is revisited.
+    // When clicked, copy the suggested discrimination statement into the custom text box so the user can edit it.
+    $(document)
+      .off("click.copyDiscriminationStatement", "#copy_discrimination_statement")
+      .on("click.copyDiscriminationStatement", "#copy_discrimination_statement", function() {
+        setField("discrimination_gender_custom_text", $("#suggested_discrimination_statement").text().trim());
+      });
+  </script>
 ---
