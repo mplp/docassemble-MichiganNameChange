@@ -1467,7 +1467,6 @@ objects:
       has_addendum=False
       )
 ---
-# Will be editing this with the fixes to the original template.
 attachment:
   name: Protected Personal Identifying Information - MC 97a
   variable name: protected_pii_mc_97a_attachment[i]
