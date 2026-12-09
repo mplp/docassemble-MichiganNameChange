@@ -1484,12 +1484,31 @@ attachment:
     - trial_court_judge: ""
     - plaintiffs_name: ${ users[0].name.full(middle="full") }
     - defendants_name: ""
-    - users1_name: ${ users[0].name.full(middle="full") if change_petitioner_name else "" }
+    - users1_name: ${ users[0].name.full(middle="full") }
     - in_the_matter_of: ${ current_names_caption }
-    - form_name: ${ "Petition for Name Change (PC 51)" if publication_is_ok else "Petition for Name Change (PC 51c)" }
+    - form_name: ${ "Petition for Name Change" if publication_is_ok else "Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record" }
     - ssa_label: ""
     - pa_ssa_number: ""
     - today: ${ format_date(today(), format="MM/dd/yyyy") }
+
+    - name_1: ${ people_changing_names[0].name.full(middle="full") if len(people_changing_names) > 0 else "" }
+    - date_of_birth_1: ${ format_date(people_changing_names[0].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 0 else "" }
+    - name_2: ${ people_changing_names[1].name.full(middle="full") if len(people_changing_names) > 1 else "" }
+    - date_of_birth_2: ${ format_date(people_changing_names[1].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 1 else "" }
+    - name_3: ${ people_changing_names[2].name.full(middle="full") if len(people_changing_names) > 2 else "" }
+    - date_of_birth_3: ${ format_date(people_changing_names[2].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 2 else "" }
+    - name_4: ${ people_changing_names[3].name.full(middle="full") if len(people_changing_names) > 3 else "" }
+    - date_of_birth_4: ${ format_date(people_changing_names[3].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 3 else "" }
+    - name_5: ${ people_changing_names[4].name.full(middle="full") if len(people_changing_names) > 4 else "" }
+    - date_of_birth_5: ${ format_date(people_changing_names[4].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 4 else "" }
+    - name_6: ${ people_changing_names[5].name.full(middle="full") if len(people_changing_names) > 5 else "" }
+    - date_of_birth_6: ${ format_date(people_changing_names[5].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 5 else "" }
+    - name_7: ${ people_changing_names[6].name.full(middle="full") if len(people_changing_names) > 6 else "" }
+    - date_of_birth_7: ${ format_date(people_changing_names[6].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 6 else "" }
+    - name_8: ${ people_changing_names[7].name.full(middle="full") if len(people_changing_names) > 7 else "" }
+    - date_of_birth_8: ${ format_date(people_changing_names[7].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 7 else "" }
+    - name_9: ${ people_changing_names[8].name.full(middle="full") if len(people_changing_names) > 8 else "" }
+    - date_of_birth_9: ${ format_date(people_changing_names[8].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 8 else "" }
 ---
 # --------------------------------------------------------------------
 ## Confidential Case Inventory - MC 21
@@ -1536,7 +1555,6 @@ code: |
   confidential_case_inventory_mc21_2.enabled = len(mc21_cases) > 4
   confidential_case_inventory_mc21_3.enabled = len(mc21_cases) > 8
 ---
-# Will be editing this with the fixes to the original template.
 attachment:
   - name: Confidential Case Inventory - MC 21 (1)
     filename: Confidential Case Inventory - MC 21 (1)
@@ -1547,7 +1565,8 @@ attachment:
     fields:
       - trial_court_circuit: ${ the_court.number }
       - trial_court_address_county: ${ the_court.address.county.upper() }
-      - docket_number: ${ showifdef("docket_number") }
+      - docket_number: ""
+      - in_the_matter_of: ${ current_names_caption }
 
       # Case 1
       - family_cases0_court_same: ${ len(mc21_cases) > 0 and mc21_cases[0].state == "MI" and mc21_cases[0].county == the_court.address.county }
@@ -1659,7 +1678,8 @@ attachment:
     fields:
       - trial_court_circuit: ${ the_court.number }
       - trial_court_address_county: ${ the_court.address.county.upper() }
-      - docket_number: ${ showifdef("docket_number") }
+      - docket_number: ""
+      - in_the_matter_of: ${ current_names_caption }
 
       # Case 5
       - family_cases0_court_same: ${ len(mc21_cases) > 4 and mc21_cases[4].state == "MI" and mc21_cases[4].county == the_court.address.county }
@@ -1771,7 +1791,8 @@ attachment:
     fields:
       - trial_court_circuit: ${ the_court.number }
       - trial_court_address_county: ${ the_court.address.county.upper() }
-      - docket_number: ${ showifdef("docket_number") }
+      - docket_number: ""
+      - in_the_matter_of: ${ current_names_caption }
 
       # Case 9
       - family_cases0_court_same: ${ len(mc21_cases) > 8 and mc21_cases[8].state == "MI" and mc21_cases[8].county == the_court.address.county }
