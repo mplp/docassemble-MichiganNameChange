@@ -385,7 +385,7 @@ attachment:
     filename: petition_for_name_change_pc51
     variable name: petition_for_name_change_pc51[i]
     pdf template file: petition_for_name_change_pc51.pdf
-    skip undefined: False
+    skip undefined: True
     editable: False
     fields:
       - trial_court: ${ the_court.number }
@@ -971,7 +971,7 @@ attachment:
     filename: petition_for_name_change_pc51c
     variable name: petition_for_name_change_pc51c[i]
     pdf template file: petition_for_name_change_pc51c.pdf
-    skip undefined: False
+    skip undefined: True
     editable: False
     fields:
       - trial_court: ${ the_court.number }
@@ -1940,7 +1940,7 @@ attachment:
     filename: ${ x.pc561_waiver_filename }
     variable name: x.waiver_pc561[i]
     pdf template file: waiver_pc_561.pdf
-    skip undefined: False
+    skip undefined: True
     editable: False
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
@@ -2060,7 +2060,7 @@ attachments:
     variable name: proof_of_service_1_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
     editable: True
-    skip undefined: False
+    skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
@@ -2076,7 +2076,7 @@ attachments:
     variable name: proof_of_service_2_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
     editable: True
-    skip undefined: False
+    skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
@@ -2092,7 +2092,7 @@ attachments:
     variable name: proof_of_service_3_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
     editable: True
-    skip undefined: False
+    skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court: ${ the_court.number } JUDICIAL CIRCUIT - FAMILY DIVISION
@@ -2131,7 +2131,7 @@ attachment:
     filename: order_following_hearing_pc52
     variable name: order_following_hearing_pc52[i]
     pdf template file: order_following_hearing_pc52.pdf
-    skip undefined: False
+    skip undefined: True
     editable: False
     fields:
     
@@ -2314,7 +2314,7 @@ attachment:
     variable name: publication_notice_of_hearing_noncustodial_parent_pc50c[i]
     pdf template file: publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c.pdf
     editable: False
-    skip undefined: False
+    skip undefined: True
     fields:
       - trial_court: ${ the_court.number }
       - trial_court_county: ${ the_court.address.county.upper() }
