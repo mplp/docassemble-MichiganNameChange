@@ -44,7 +44,7 @@ def find_package_data(where='.', package='', exclude=standard_exclude, exclude_d
     return out
 
 setup(name='docassemble.MichiganNameChange',
-      version='0.1.0',
+      version='0.1.1',
       description=('Michigan Name Change Tools'),
       long_description='# docassemble.MichiganNameChange\r\n\r\nMichigan name change tool\r\n\r\n## Authors:\r\n\r\nMichigan Legal Help  \r\nLemma Legal',
       long_description_content_type='text/markdown',

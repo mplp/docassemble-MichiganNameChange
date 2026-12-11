@@ -18,6 +18,9 @@ metadata:
     - Michigan Legal Help
     - Lemma Legal
 ---
+code:  |
+  github_repo_name = 'docassemble-MichiganNameChange' if get_config('debug') else 'docassemble-UserFeedback'
+---
 features:
   labels above fields: True
 ---
