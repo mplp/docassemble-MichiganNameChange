@@ -271,6 +271,8 @@ code: |
   MLH_esign_supported = True
 
   al_form_type = 'starts_case'
+
+  MLH_case_type_language = "The case type code for name change is NC."
 ---
 # For framework court loader logic
 code: |
@@ -634,10 +636,10 @@ question: |
   % endif
 subquestion: |
   % if not petitioner_is_minor:
-  **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please return to **Michigan Legal Help** and read the [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name) article.
+  **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please read [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name).
   % endif
 fields:
-  - Is ${ x.name.first } still alive?: x.is_alive
+  - Is ${ x.name.firstlast() } still alive?: x.is_alive
     datatype: yesnoradio
   - Do you know where ${ x.name.first } lives?: x.whereabouts_known
     datatype: yesnoradio
@@ -910,7 +912,7 @@ fields:
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "both"
   - note: |
-      You cannot apply to change **only** your spouse's name. If only your spouse is changing their name, your spouse should apply.
+      ${ collapse_template(spouse_only_name_change_help) }
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "both"
   - Do you have a divorce case currently pending?: pending_divorce_case
@@ -951,7 +953,7 @@ fields:
     js show if: |
       val("name_change_target_group") == "children"
   - note: |
-      **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please return to **Michigan Legal Help** and read the [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name) article.
+      **Warning!** If you're trying to change the name of a child, all parents who share legal custody of the child have to agree to the proposed name change. Only a custodial parent can request a child's name be changed. However, the noncustodial parent must be given notice of the name change and hearing notice. If you want to learn more about changing a child's name, please read [Changing Your Minor Child's Name](https://michiganlegalhelp.org/resources/family/changing-your-minor-childs-name).
     js show if: |
       val("name_change_target_group") == "children" || val("name_change_target_group") == "both"
   - note: |
@@ -964,6 +966,13 @@ fields:
     maxlength: 100
     js show if: |
       val("name_change_target_group") == "adults" || val("name_change_target_group") == "children" || val("name_change_target_group") == "both"
+---
+id: spouse_only_name_change_help
+template: spouse_only_name_change_help
+subject: |
+  Can I change only my spouse’s name?
+content: |
+  You cannot apply to change **only** your spouse's name. If only your spouse is changing their name, your spouse should apply.
 ---
 id: set adult petitioner and children name change targets
 if: not petitioner_is_minor
@@ -1155,9 +1164,9 @@ fields:
 id: children legal custody kickout
 event: children_legal_custody_kickout
 question: |
-  Changing Your Children's Names, Part 1
+  This tool is not right for you
 subquestion: |
-  **Sorry, but this tool is not right for you. You must have legal custody of the child to apply for that child's name change.**
+  You must have legal custody of the child to apply for that child's name change.
 
   If you think you made a mistake, tap **Undo** and change your answer.
 action buttons:
@@ -1285,18 +1294,23 @@ validation code: |
       field="children[i].birthdate"
     )
 ---
+id: child name change consent information
+question: |
+  What to know about ${ children[i].name.first }’s name change
+subquestion: |
+  % if children[i].age_in_years() >= 18:
+  The judge may not allow you to change your adult child's name. Contact ${ county_choice } County Circuit Court to find out if your adult child will be required to file a separate petition for himself or herself. Use the “Court Information” section of Michigan Legal Help to get the courts contact information.
+  % elif children[i].age_in_years() >= 14:
+  In order to change the name of a minor child who is 14-17 years old, the child must sign a consent form. This tool will produce the consent form for ${ children[i].name.first }.
+  % else:
+  Because ${ children[i].name.first } is younger than 14 years old (typically seven or older), the judge will decide if they are capable of expressing his/her preference, and will consider your child's wishes.
+  % endif
+continue button field: children[i].name_change_consent_information_shown
+---
 id: child proposed new name
 question: |
   ${ children[i].name.first }'s New Name
 subquestion: |
-  % if children[i].age_in_years() >= 18:
-  **The judge may not allow you to change your adult child's name. Contact ${ county_choice } County Circuit Court to find out if your adult child will be required to file a separate petition for himself or herself. Use the “Court Information” section of Michigan Legal Help to get the courts contact information.**
-  % elif children[i].age_in_years() >= 14:
-  In order to change the name of a minor child who is 14-17 years old, the child must sign a consent form. This tool will produce the consent form for ${ children[i].name.first }.
-  % else:
-  Because ${ children[i].name.first } is is younger than 14 years old (typically seven or older), the judge will decide if they are capable of expressing his/her preference, and will consider your child's wishes.
-  % endif
-
   Enter ${ children[i].name.first }'s **new name**.
 fields:
   - First name: children[i].new_name.first
@@ -1312,6 +1326,7 @@ id: child name change gather logic
 code: |
   children[i].name.first
   children[i].birthdate
+  children[i].name_change_consent_information_shown
   children[i].new_name.first
   children[i].name_change_complete = True
 ---
@@ -1343,7 +1358,7 @@ continue button field: children.revisit
 # Ask whether other parent's address is the same as petitioner
 id: parent same address
 question: |
-  ${ other_parent.name.first }'s address
+  ${ other_parent.name.firstlast() }'s address
 fields:
   - Is ${ other_parent.name.first }'s address the same as yours?: other_parent.address_same_as_user
     datatype: yesnoradio
@@ -1358,7 +1373,7 @@ sets:
   - x.address.state
   - x.address.zip
 question: |
-  ${ x.name.first }'s address
+  ${ x.name.firstlast() }'s address
 subquestion: |
   Enter ${ x.name.first }'s address.
 fields:
@@ -1371,7 +1386,7 @@ if: x is minor_parent_one or x is minor_parent_two or x is other_parent or x is 
 depends on:
   - petitioner_is_minor
 question: |
-  ${ x.name.first }'s phone number
+  ${ x.name.firstlast() }'s phone number
 subquestion: |
   Enter ${ x.name.first }'s phone number.
 fields:
@@ -1698,9 +1713,14 @@ fields:
     js show if: |
       ${ "true" if len(people_changing_names) > 1 else "false" } && val("birth_certificate_option") == "option_two"
   - note: |
-      **NOTE:** For either option, getting a final name change order does **not** automatically update the birth certificate.
-
-      If you want to update a birth certificate and get a copy, you will need to record the name change with the Michigan Vital Records Changes department. You have to wait until the name change is final to update a birth certificate. If you want to learn more now, visit the state website [Correct A Birth Record](https://www.michigan.gov/mdhhs/doing-business/vitalrecords/additonal-information/correct-a-birth-record).
+      ${ collapse_template(updating_birth_certificate_help) }
+---
+id: updating_birth_certificate_help
+template: updating_birth_certificate_help
+subject: |
+  **NOTE:** For either option, getting a final name change order does **not** automatically update the birth certificate.
+content: |
+  If you want to update a birth certificate and get a copy, you will need to record the name change with the Michigan Vital Records Changes department. You have to wait until the name change is final to update a birth certificate. If you want to learn more now, visit the state website [Correct A Birth Record](https://www.michigan.gov/mdhhs/doing-business/vitalrecords/additonal-information/correct-a-birth-record).
 ---
 id: set single person birth certificate choices
 if: len(people_changing_names) == 1

@@ -2059,7 +2059,7 @@ attachments:
     filename: Proof of Service 1
     variable name: proof_of_service_1_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
-    editable: True
+    editable: False
     skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
@@ -2075,7 +2075,7 @@ attachments:
     filename: Proof of Service 2
     variable name: proof_of_service_2_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
-    editable: True
+    editable: False
     skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
@@ -2091,7 +2091,7 @@ attachments:
     filename: Proof of Service 3
     variable name: proof_of_service_3_pc564[i]
     pdf template file: proof_of_service_pc564.pdf
-    editable: True
+    editable: False
     skip undefined: True
     fields:
       - trial_court_county: ${ the_court.address.county.upper() }
