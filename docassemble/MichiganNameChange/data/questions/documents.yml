@@ -371,7 +371,7 @@ attachment:
 code: |
   petition_for_name_change_pc51.overflow_fields["current_names_caption"].overflow_trigger = 130
   petition_for_name_change_pc51.overflow_fields["children"].overflow_trigger = 2
-  petition_for_name_change_pc51.overflow_fields["children"].label = "Children Information, continued from item 11"
+  petition_for_name_change_pc51.overflow_fields["children"].label = "Children Information, continued (item 11)"
   petition_for_name_change_pc51.overflow_fields["petition_petitioner_criminal_records"].overflow_trigger = 90
   petition_for_name_change_pc51.overflow_fields["petition_petitioner_criminal_records"].label = "Petitioner's criminal records (item 8)"
   petition_for_name_change_pc51.overflow_fields["petition_spouse_or_child_criminal_records"].overflow_trigger = 100
@@ -734,7 +734,7 @@ code: |
 code: |
   petition_for_name_change_pc51c.overflow_fields["current_names_caption"].overflow_trigger = 130
   petition_for_name_change_pc51c.overflow_fields["children"].overflow_trigger = 3
-  petition_for_name_change_pc51c.overflow_fields["children"].label = "Children Information, continued from item 11:"
+  petition_for_name_change_pc51c.overflow_fields["children"].label = "Children Information, continued (item 11):"
   petition_for_name_change_pc51c.overflow_fields["petition_petitioner_criminal_records"].overflow_trigger = 90
   petition_for_name_change_pc51c.overflow_fields["petition_petitioner_criminal_records"].label = "Petitioner's criminal records (item 8)"
   petition_for_name_change_pc51c.overflow_fields["petition_spouse_or_child_criminal_records"].overflow_trigger = 100
@@ -1459,6 +1459,19 @@ attachment:
 ## Protected Personal Identifying Information - MC 97a
 # --------------------------------------------------------------------
 ---
+attachment:
+  variable name: protected_pii_mc_97a_attachment.addendum
+  docx template file: protected_pii_mc_97a_attachment_overflow_addendum.docx
+---
+id: mc 97a overflow handling
+depends on:
+  - change_children_names
+code: |
+  protected_pii_mc_97a_attachment.overflow_fields["children"].overflow_trigger = (
+    7 if change_children_names else False
+  )
+  protected_pii_mc_97a_attachment.overflow_fields.gathered = True
+---
 objects:
   - protected_pii_mc_97a_attachment: ALDocument.using(
       title="Protected Personal Identifying Information - MC 97a",
@@ -1490,24 +1503,24 @@ attachment:
     - pa_ssa_number: ""
     - today: ${ format_date(today(), format="MM/dd/yyyy") }
 
-    - name_1: ${ people_changing_names[0].name.full(middle="full") if len(people_changing_names) > 0 else "" }
-    - date_of_birth_1: ${ format_date(people_changing_names[0].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 0 else "" }
-    - name_2: ${ people_changing_names[1].name.full(middle="full") if len(people_changing_names) > 1 else "" }
-    - date_of_birth_2: ${ format_date(people_changing_names[1].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 1 else "" }
-    - name_3: ${ people_changing_names[2].name.full(middle="full") if len(people_changing_names) > 2 else "" }
-    - date_of_birth_3: ${ format_date(people_changing_names[2].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 2 else "" }
-    - name_4: ${ people_changing_names[3].name.full(middle="full") if len(people_changing_names) > 3 else "" }
-    - date_of_birth_4: ${ format_date(people_changing_names[3].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 3 else "" }
-    - name_5: ${ people_changing_names[4].name.full(middle="full") if len(people_changing_names) > 4 else "" }
-    - date_of_birth_5: ${ format_date(people_changing_names[4].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 4 else "" }
-    - name_6: ${ people_changing_names[5].name.full(middle="full") if len(people_changing_names) > 5 else "" }
-    - date_of_birth_6: ${ format_date(people_changing_names[5].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 5 else "" }
-    - name_7: ${ people_changing_names[6].name.full(middle="full") if len(people_changing_names) > 6 else "" }
-    - date_of_birth_7: ${ format_date(people_changing_names[6].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 6 else "" }
-    - name_8: ${ people_changing_names[7].name.full(middle="full") if len(people_changing_names) > 7 else "" }
-    - date_of_birth_8: ${ format_date(people_changing_names[7].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 7 else "" }
-    - name_9: ${ people_changing_names[8].name.full(middle="full") if len(people_changing_names) > 8 else "" }
-    - date_of_birth_9: ${ format_date(people_changing_names[8].birthdate, format="MM/dd/yyyy") if len(people_changing_names) > 8 else "" }
+    - name_1: ${ users[0].name.full(middle="full") if change_petitioner_name else "" }
+    - date_of_birth_1: ${ format_date(users[0].birthdate, format="MMMM d, yyyy") if change_petitioner_name else "" }
+    - name_2: ${ spouse.name.full(middle="full") if change_spouse_name else "" }
+    - date_of_birth_2: ${ format_date(spouse.birthdate, format="MMMM d, yyyy") if change_spouse_name else "" }
+    - name_3: ${ children[0].name.full(middle="full") if change_children_names and len(children) > 0 else "" }
+    - date_of_birth_3: ${ format_date(children[0].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 0 else "" }
+    - name_4: ${ children[1].name.full(middle="full") if change_children_names and len(children) > 1 else "" }
+    - date_of_birth_4: ${ format_date(children[1].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 1 else "" }
+    - name_5: ${ children[2].name.full(middle="full") if change_children_names and len(children) > 2 else "" }
+    - date_of_birth_5: ${ format_date(children[2].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 2 else "" }
+    - name_6: ${ children[3].name.full(middle="full") if change_children_names and len(children) > 3 else "" }
+    - date_of_birth_6: ${ format_date(children[3].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 3 else "" }
+    - name_7: ${ children[4].name.full(middle="full") if change_children_names and len(children) > 4 else "" }
+    - date_of_birth_7: ${ format_date(children[4].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 4 else "" }
+    - name_8: ${ children[5].name.full(middle="full") if change_children_names and len(children) > 5 else "" }
+    - date_of_birth_8: ${ format_date(children[5].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 5 else "" }
+    - name_9: ${ children[6].name.full(middle="full") if change_children_names and len(children) > 6 else "" }
+    - date_of_birth_9: ${ format_date(children[6].birthdate, format="MMMM d, yyyy") if change_children_names and len(children) > 6 else "" }
 ---
 # --------------------------------------------------------------------
 ## Confidential Case Inventory - MC 21
@@ -1923,7 +1936,7 @@ code: |
     ])
   )
 
-  x.waiver_pc561.overflow_fields["x.pc561_matter_name"].overflow_trigger = 200
+  x.waiver_pc561.overflow_fields["x.pc561_matter_name"].overflow_trigger = 130
   x.waiver_pc561.overflow_fields["x.pc561_matter_interest"].overflow_trigger = 75
   x.waiver_pc561.overflow_fields["x.pc561_nature_of_petition"].overflow_trigger = 850
   x.waiver_pc561.overflow_fields.gathered = True
@@ -2123,7 +2136,7 @@ id: pc 52 overflow handling
 code: |
   order_following_hearing_pc52.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
   order_following_hearing_pc52.overflow_fields["children"].overflow_trigger = 2
-  order_following_hearing_pc52.overflow_fields["children"].label = "Children Information, continued from item 12:"
+  order_following_hearing_pc52.overflow_fields["children"].label = "Children Information, continued (item 12):"
   order_following_hearing_pc52.overflow_fields.gathered = True
 ---
 attachment:
