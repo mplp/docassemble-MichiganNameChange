@@ -1477,7 +1477,7 @@ objects:
       title="Protected Personal Identifying Information - MC 97a",
       filename="Protected Personal Identifying Information - MC 97a",
       enabled=True,
-      has_addendum=False
+      has_addendum=True
       )
 ---
 attachment:
