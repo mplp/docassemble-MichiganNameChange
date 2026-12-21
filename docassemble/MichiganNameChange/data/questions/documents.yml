@@ -94,17 +94,6 @@ code: |
     comma_and_list(current_names_overflow_list) if current_names_overflow_list else ""
   )
 ---
-id: split current names across two caption fields
-code: |
-  (
-    current_names_caption_line_one,
-    current_names_caption_line_two,
-    current_names_caption_two_line_overflow,
-  ) = split_two_line_name_caption(
-    current_names_caption, 130, 80,
-    continuation_notice=caption_continuation_notice,
-  )
----
 id: criminal records text
 depends on:
   - change_petitioner_name
@@ -1337,7 +1326,7 @@ attachment:
   docx template file: order_regarding_ex_parte_request_for_nonpublication_pc161_attachment.docx
 ---
 code: |
-  order_regarding_ex_parte_request_for_nonpublication_pc161.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  order_regarding_ex_parte_request_for_nonpublication_pc161.overflow_fields["current_names_caption"].overflow_trigger = 130
   order_regarding_ex_parte_request_for_nonpublication_pc161.overflow_fields.gathered = True
 ---
 attachment:
@@ -1352,8 +1341,7 @@ attachment:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
       - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
 ---
 # --------------------------------------------------------------------
 ## Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
@@ -2134,9 +2122,11 @@ attachment:
 ---
 id: pc 52 overflow handling
 code: |
-  order_following_hearing_pc52.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  order_following_hearing_pc52.overflow_fields["current_names_caption"].overflow_trigger = 130
   order_following_hearing_pc52.overflow_fields["children"].overflow_trigger = 2
   order_following_hearing_pc52.overflow_fields["children"].label = "Children Information, continued (item 12):"
+  order_following_hearing_pc52.overflow_fields["petition_birth_certificate_names"].overflow_trigger = 50
+  order_following_hearing_pc52.overflow_fields["petition_birth_certificate_names"].label = "Names for the new birth certificate order (item 13)"
   order_following_hearing_pc52.overflow_fields.gathered = True
 ---
 attachment:
@@ -2153,8 +2143,7 @@ attachment:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
       - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
       - people_with_criminal_records: >-
           ${ comma_list([
             "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
@@ -2196,15 +2185,14 @@ attachment:
       - minor_child1_date_of_birth: ${ format_date(children[0].birthdate, format='M/d/yyyy') if change_children_names and len(children) > 0 else "" }
       - minor_child2_date_of_birth: ${ format_date(children[1].birthdate, format='M/d/yyyy') if change_children_names and len(children) > 1 else "" }
 
-      - new_birth_certificate_sealed_names: ${ petition_birth_certificate_names }
+      - new_birth_certificate_sealed_names: ${ order_following_hearing_pc52.original_or_overflow_message("petition_birth_certificate_names", overflow_message="See Attachment, item 13") }
 
       # Part 2
       - trial_court__1: ${ the_court.number }
       - trial_court_county__1: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line__1: ${ the_court.address.on_one_line() }
       - trial_court_phone_number__1: ${ the_court.phone }
-      - list_of_users_current_names_line_one__1: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two__1: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one__1: ${ current_names_caption_for_form }
       - people_with_criminal_records__1: >-
           ${ comma_list([
             "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
@@ -2241,7 +2229,7 @@ attachment:
       - minor_child2_new_middle_name__1: ${ children[1].new_name.middle if change_children_names and len(children) > 1 else "" }
       - minor_child2_new_last_name__1: ${ (children[1].new_name.last + (", " + children[1].new_name.suffix if children[1].new_name.suffix else "")) if change_children_names and len(children) > 1 else "" }
 
-      - new_birth_certificate_sealed_names__1: ${ petition_birth_certificate_names }
+      - new_birth_certificate_sealed_names__1: ${ order_following_hearing_pc52.original_or_overflow_message("petition_birth_certificate_names", overflow_message="See Attachment, item 13") }
 ---
 # --------------------------------------------------------------------
 ## Publication of Notice of Hearing Regarding Petition for Name Change - PC 50
@@ -2261,7 +2249,7 @@ attachment:
 ---
 id: pc 50 overflow handling
 code: |
-  publication_notice_of_hearing_pc50.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_hearing_pc50.overflow_fields["current_names_caption"].overflow_trigger = 130
   publication_notice_of_hearing_pc50.overflow_fields["people_changing_names"].overflow_trigger = 5
   publication_notice_of_hearing_pc50.overflow_fields.gathered = True
 ---
@@ -2277,8 +2265,7 @@ attachment:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
       - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
       - noncustodial_parent_names: |
           % if not publication_is_ok and petitioner_is_minor and not emancipated_minor and any(parent.is_alive and not parent.has_legal_custody and (parent.agrees_to_name_change or parent.whereabouts_known) for parent in (minor_parent_one, minor_parent_two)):
           ${ "" }
@@ -2318,7 +2305,7 @@ attachment:
 ---
 id: pc 50c overflow handling
 code: |
-  publication_notice_of_hearing_noncustodial_parent_pc50c.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_hearing_noncustodial_parent_pc50c.overflow_fields["current_names_caption"].overflow_trigger = 130
   publication_notice_of_hearing_noncustodial_parent_pc50c.overflow_fields.gathered = True
 ---
 attachment:
@@ -2333,8 +2320,7 @@ attachment:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
       - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
       - noncustodial_parent_names: >-
           ${ comma_and_list([parent.name.full(middle="full") for parent in pc50c_notice_parents]) }
       - petitioners_name: ${ users[0].name.full(middle="full") }
@@ -2357,7 +2343,7 @@ attachment:
 ---
 id: pc 50d overflow handling
 code: |
-  publication_notice_of_proceeding_pc50d.overflow_fields["current_names_caption_two_line_overflow"].overflow_trigger = True
+  publication_notice_of_proceeding_pc50d.overflow_fields["current_names_caption"].overflow_trigger = 130
   publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].overflow_trigger = 3
   publication_notice_of_proceeding_pc50d.overflow_fields.gathered = True
 ---
@@ -2373,8 +2359,7 @@ attachment:
       - trial_court_county: ${ the_court.address.county.upper() }
       - trial_court_address_on_one_line: ${ the_court.address.on_one_line() }
       - trial_court_phone_number: ${ the_court.phone }
-      - list_of_users_current_names_line_one: ${ current_names_caption_line_one }
-      - list_of_users_current_names_line_two: ${ current_names_caption_line_two }
+      - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
       - petitioners_name: ${ users[0].name.full(middle="full") }
       - current_name_1: ${ "See 1 in Attachment" if publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() else (people_changing_names[0].name.full(middle="full") if len(people_changing_names) > 0 else "") }
       - proposed_name_1: ${ people_changing_names[0].new_name.full(middle="full") if not publication_notice_of_proceeding_pc50d.overflow_fields["people_changing_names"].has_overflow() and len(people_changing_names) > 0 else "" }
