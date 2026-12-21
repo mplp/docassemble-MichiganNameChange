@@ -234,7 +234,7 @@ code: |
     no_publication_and_basis_of_fear_details_value
 
   # Load value of these so that they populate forms as expected
-  current_names_caption_two_line_overflow
+  current_names_caption_overflow
   petition_petitioner_criminal_records
   petition_birth_certificate_names
   minor_consent_people
