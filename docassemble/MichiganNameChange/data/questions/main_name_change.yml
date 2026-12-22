@@ -1414,6 +1414,8 @@ subquestion: |
 
   This includes if someone was involved as a child in their parents’ divorce or custody case, even if it was many years ago.
 
+  Include cases outside of Michigan that fall within the categories listed above.
+
 fields:
   - Have any of the people whose names are changing ever been involved in a case in the family division of any circuit court?: prior_family_cases.there_are_any
     datatype: yesnoradio
@@ -1430,29 +1432,53 @@ subquestion: |
   ${ prior_family_cases.question_text_table_template }
 
 fields:
+  - Country:: prior_family_cases[i].country
+    code: |
+      countries_list()
+    default: US
   - State: prior_family_cases[i].state
     code: |
       states_list()
     default: MI
+    show if:
+      variable: prior_family_cases[i].country
+      is: US
+  - "Check here if the case is from a tribal court.": prior_family_cases[i].in_tribal_court
+    datatype: yesno
+    required: False
+    help: |
+      ${ tribal_court_help }
   - County: prior_family_cases[i].county
     code: |
       court_list._load_courts()["address_county"].unique()
     js show if: |
-      val("prior_family_cases[i].state") == "MI"
+      val("prior_family_cases[i].country") === "US"
+      && val("prior_family_cases[i].state") === "MI"
+      && val("prior_family_cases[i].in_tribal_court") === false
   - County: prior_family_cases[i].county
     js show if: |
-      val("prior_family_cases[i].state") !== "MI"
+      val("prior_family_cases[i].country") === "US"
+      && val("prior_family_cases[i].state") !== "MI"
+      && val("prior_family_cases[i].in_tribal_court") === false
   - Court Name: prior_family_cases[i].court
+    js hide if: |
+      (val("prior_family_cases[i].country") === "US" && val("prior_family_cases[i].state") === "MI")
+      || val("prior_family_cases[i].in_tribal_court") === true
+  - Court Name (Please include the tribal government's name.): prior_family_cases[i].court
     js show if: |
-      val("prior_family_cases[i].state") !== "MI"
+      val("prior_family_cases[i].in_tribal_court") === true
+  - "State/Province/Other administrative unit:": prior_family_cases[i].foreign_admin_unit
+    js show if: |
+      val("prior_family_cases[i].country") !== "US"
   - label: |
       Case name
       *(for example, Jones v. Smith or In re: Thomas)*
     field: prior_family_cases[i].title
   - Case number: prior_family_cases[i].docket_number
-  - label: |
-      Judge's *last* name
-    field: prior_family_cases[i].judge
+  - note: |
+      Judge's last name *(do not include 'Judge' or 'Hon.')*:
+  - "Judge": prior_family_cases[i].judge
+    label above field: False
   - What is the status of this case?: prior_family_cases[i].status
     datatype: radio
     choices:
@@ -1478,7 +1504,17 @@ fields:
     js show if: |
       ["stayed", "pending"].includes(val("prior_family_cases[i].status"))
 ---
+template: tribal_court_help
+content: |
+  A tribal court is a court run by a Native American or First Nations government. In the United States, many Native American tribal governments have their own court systems. This type of court may have different names in different places.
+---
+id: only allow 12 prior cases
+if: prior_family_cases.number_gathered() >= 12
+code: |
+  prior_family_cases.there_is_another = False
+---
 id: prior family cases there is another
+if: prior_family_cases.number_gathered() < 12
 question: |
   Add another prior case?
 subquestion: |
@@ -1493,10 +1529,14 @@ id: prior family cases table
 table: prior_family_cases.table
 rows: prior_family_cases
 columns:
-  - State: row_item.state
   - Case Number: row_item.docket_number
   - Case name: row_item.title
-  - County: row_item.county
+  - Location: |
+      (
+        country_name(row_item.country) if row_item.country != "US"
+        else "Tribal court in " + state_name(row_item.state) if row_item.in_tribal_court
+        else " ".join((row_item.county, "County", state_name(row_item.state)))
+      )
 edit:
   - status
 delete buttons: True
@@ -1508,7 +1548,9 @@ question: |
 subquestion: |
   ${ prior_family_cases.table }
 
+  % if prior_family_cases.number_gathered() < 12:
   ${ prior_family_cases.add_action(color="success", size="md") }
+  % endif
 continue button field: prior_family_cases.revisit
 ---
 # Build one ordered list of the actual person objects whose names are changing for PDF
