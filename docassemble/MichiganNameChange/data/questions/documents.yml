@@ -183,11 +183,8 @@ code: |
       parent_labels = ("Parent 1", "Parent 2")
 
     for parent, label in zip((minor_parent_one, minor_parent_two), parent_labels):
-      filename_label = space_to_underscore(label.lower())
       parent.pc561_waiver_title = f"Waiver - Custodial {label} - PC 561"
-      parent.pc561_waiver_filename = f"waiver_custodial_{filename_label}_pc561"
       parent.pc562_notice_title = f"Notice of Hearing - {label} - PC 562"
-      parent.pc562_notice_filename = f"notice_of_hearing_{filename_label}_pc562"
       if parent.is_alive and parent.has_legal_custody and parent.whereabouts_known:
         parent.pc561_matter_interest = minor_petitioner_waiver_matter_interest
         parent.pc561_nature_of_petition = minor_petitioner_waiver_nature_of_petition
@@ -201,9 +198,7 @@ code: |
     # Include consent waiver for a living other parent, including a spouse or a parent with unknown whereabouts.
     if not children_other_parent_questions_needed or children_other_parent.is_alive:
       children_other_parent.pc561_waiver_title = "Waiver - Other Parent - PC 561"
-      children_other_parent.pc561_waiver_filename = "waiver_other_parent_pc561"
       children_other_parent.pc562_notice_title = "Notice of Hearing - Other Parent - PC 562"
-      children_other_parent.pc562_notice_filename = "notice_of_hearing_other_parent_pc562"
       waiver_children_current_names = comma_and_list([
         child.name.full(middle="full")
         for child in children
@@ -349,7 +344,7 @@ code: |
 objects:
   - petition_for_name_change_pc51: ALDocument.using(
       title="Petition for Name Change - PC 51",
-      filename="petition_for_name_change_pc_51",
+      filename="Petition for Name Change - PC 51",
       has_addendum=True
       )
 ---
@@ -371,7 +366,7 @@ code: |
 ---
 attachment:
   - name: Petition for Name Change
-    filename: petition_for_name_change_pc51
+    filename: Petition for Name Change - PC 51
     variable name: petition_for_name_change_pc51[i]
     pdf template file: petition_for_name_change_pc51.pdf
     skip undefined: True
@@ -691,11 +686,11 @@ objects:
   - petition_for_name_change_pc51c_complete: ALDocumentBundle.using(
       elements=[petition_for_name_change_pc51c, pc51c_sworn_statement],
       title="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
-      filename="petition_for_name_change_and_ex_parte_request_for_nonpublication_and_confidential_record_-_pc_51c"
+      filename="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c"
       )
   - petition_for_name_change_pc51c: ALDocument.using(
       title="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
-      filename="petition_for_name_change_and_ex_parte_request_for_nonpublication_and_confidential_record_-_pc_51c",
+      filename="Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c",
       has_addendum=True
       )
   - pc51c_sworn_statement: ALDocument.using(
@@ -957,7 +952,7 @@ code: |
 ---
 attachment:
   - name: Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c
-    filename: petition_for_name_change_pc51c
+    filename: Petition for Name Change and Ex Parte Request for Nonpublication and Confidential Record - PC 51c
     variable name: petition_for_name_change_pc51c[i]
     pdf template file: petition_for_name_change_pc51c.pdf
     skip undefined: True
@@ -1350,7 +1345,7 @@ attachment:
 objects:
   - request_hearing_dismissal_pc162: ALDocument.using(
       title="Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162",
-      filename="request_hearing_dismissal_pc162",
+      filename="Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162",
       has_addendum=True
       )
 ---
@@ -1364,7 +1359,7 @@ code: |
 ---
 attachment:
   - name: Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
-    filename: request_hearing_dismissal_pc162
+    filename: Request for Hearing or Dismissal Regarding Name Change Proceeding - PC 162
     variable name: request_hearing_dismissal_pc162[i]
     pdf template file: request_hearing_dismissal_pc162.pdf
     editable: False
@@ -1388,7 +1383,7 @@ attachment:
 objects:
   - order_denial_request_nonpublication_pc163: ALDocument.using(
       title="Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163",
-      filename="order_denial_request_nonpublication_pc163",
+      filename="Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163",
       has_addendum=True
       )
 ---
@@ -1402,7 +1397,7 @@ code: |
 ---
 attachment:
   - name: Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163
-    filename: order_denial_request_nonpublication_pc163
+    filename: Order After Hearing Regarding Denial of Ex Parte Request for Nonpublication and Confidential Record - PC 163
     variable name: order_denial_request_nonpublication_pc163[i]
     pdf template file: order_denial_request_nonpublication_pc163.pdf
     editable: False
@@ -1423,14 +1418,14 @@ generic object: ALIndividual
 objects:
   - x.minor_consent_to_name_change_pc51b: ALDocument.using(
       title="Minor's Consent to Name Change - PC 51b - {}".format(x.name.full(middle="full")),
-      filename="minor_consent_to_name_change_pc51b_{}".format(x.name.full(middle="full")),
+      filename="Minor's Consent to Name Change - PC 51b - {}.pdf".format(x.name.full(middle="full")),
       enabled=True
       )
 ---
 generic object: ALIndividual
 attachment:
   name: Minor's Consent to Name Change - PC 51b - ${ x.name.full(middle="full") }
-  filename: minor_consent_to_name_change_pc51b_${ x.name.full(middle="full") }
+  filename: Minor's Consent to Name Change - PC 51b - ${ x.name.full(middle="full") }
   variable name: x.minor_consent_to_name_change_pc51b[i]
   pdf template file: minors_consent_to_name_change_pc51b.pdf
   editable: False
@@ -1543,9 +1538,12 @@ id: enable confidential case inventory
 depends on:
   - prior_family_cases.there_are_any
 code: |
-  # Keep Michigan cases first, preserving the order of entry within each group.
+  # Keep Michigan circuit court cases first, preserving the order of entry within each group.
   mc21_cases = (
-    sorted(prior_family_cases, key=lambda case: case.state != "MI")
+    sorted(
+      prior_family_cases,
+      key=lambda case: not (case.country == "US" and case.state == "MI" and not case.in_tribal_court)
+    )
     if prior_family_cases.there_are_any else []
   )
 
@@ -1569,12 +1567,16 @@ attachment:
       - in_the_matter_of: ${ current_names_caption }
 
       # Case 1
-      - family_cases0_court_same: ${ len(mc21_cases) > 0 and mc21_cases[0].state == "MI" and mc21_cases[0].county == the_court.address.county }
-      - family_cases0_court_other: ${ len(mc21_cases) > 0 and not (mc21_cases[0].state == "MI" and mc21_cases[0].county == the_court.address.county) }
+      - family_cases0_court_same: ${ len(mc21_cases) > 0 and mc21_cases[0].country == "US" and mc21_cases[0].state == "MI" and not mc21_cases[0].in_tribal_court and mc21_cases[0].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 0 and not (mc21_cases[0].country == "US" and mc21_cases[0].state == "MI" and not mc21_cases[0].in_tribal_court and mc21_cases[0].county == the_court.address.county) }
       - family_cases0_court_name_number_county_state: |-
           % if len(mc21_cases) > 0:
           <% case = mc21_cases[0] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1593,12 +1595,16 @@ attachment:
       - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 0 and mc21_cases[0].included_custody_PT_order and mc21_cases[0].has_current_custody_PT_order }
 
       # Case 2
-      - family_cases1_court_same: ${ len(mc21_cases) > 1 and mc21_cases[1].state == "MI" and mc21_cases[1].county == the_court.address.county }
-      - family_cases1_court_other: ${ len(mc21_cases) > 1 and not (mc21_cases[1].state == "MI" and mc21_cases[1].county == the_court.address.county) }
+      - family_cases1_court_same: ${ len(mc21_cases) > 1 and mc21_cases[1].country == "US" and mc21_cases[1].state == "MI" and not mc21_cases[1].in_tribal_court and mc21_cases[1].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 1 and not (mc21_cases[1].country == "US" and mc21_cases[1].state == "MI" and not mc21_cases[1].in_tribal_court and mc21_cases[1].county == the_court.address.county) }
       - family_cases1_court_name_number_county_state: |-
           % if len(mc21_cases) > 1:
           <% case = mc21_cases[1] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1617,12 +1623,16 @@ attachment:
       - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 1 and mc21_cases[1].included_custody_PT_order and mc21_cases[1].has_current_custody_PT_order }
 
       # Case 3
-      - family_cases2_court_same: ${ len(mc21_cases) > 2 and mc21_cases[2].state == "MI" and mc21_cases[2].county == the_court.address.county }
-      - family_cases2_court_other: ${ len(mc21_cases) > 2 and not (mc21_cases[2].state == "MI" and mc21_cases[2].county == the_court.address.county) }
+      - family_cases2_court_same: ${ len(mc21_cases) > 2 and mc21_cases[2].country == "US" and mc21_cases[2].state == "MI" and not mc21_cases[2].in_tribal_court and mc21_cases[2].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 2 and not (mc21_cases[2].country == "US" and mc21_cases[2].state == "MI" and not mc21_cases[2].in_tribal_court and mc21_cases[2].county == the_court.address.county) }
       - family_cases2_court_name_number_county_state: |-
           % if len(mc21_cases) > 2:
           <% case = mc21_cases[2] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1641,12 +1651,16 @@ attachment:
       - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 2 and mc21_cases[2].included_custody_PT_order and mc21_cases[2].has_current_custody_PT_order }
 
       # Case 4
-      - family_cases3_court_same: ${ len(mc21_cases) > 3 and mc21_cases[3].state == "MI" and mc21_cases[3].county == the_court.address.county }
-      - family_cases3_court_other: ${ len(mc21_cases) > 3 and not (mc21_cases[3].state == "MI" and mc21_cases[3].county == the_court.address.county) }
+      - family_cases3_court_same: ${ len(mc21_cases) > 3 and mc21_cases[3].country == "US" and mc21_cases[3].state == "MI" and not mc21_cases[3].in_tribal_court and mc21_cases[3].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 3 and not (mc21_cases[3].country == "US" and mc21_cases[3].state == "MI" and not mc21_cases[3].in_tribal_court and mc21_cases[3].county == the_court.address.county) }
       - family_cases3_court_name_number_county_state: |-
           % if len(mc21_cases) > 3:
           <% case = mc21_cases[3] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1682,12 +1696,16 @@ attachment:
       - in_the_matter_of: ${ current_names_caption }
 
       # Case 5
-      - family_cases0_court_same: ${ len(mc21_cases) > 4 and mc21_cases[4].state == "MI" and mc21_cases[4].county == the_court.address.county }
-      - family_cases0_court_other: ${ len(mc21_cases) > 4 and not (mc21_cases[4].state == "MI" and mc21_cases[4].county == the_court.address.county) }
+      - family_cases0_court_same: ${ len(mc21_cases) > 4 and mc21_cases[4].country == "US" and mc21_cases[4].state == "MI" and not mc21_cases[4].in_tribal_court and mc21_cases[4].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 4 and not (mc21_cases[4].country == "US" and mc21_cases[4].state == "MI" and not mc21_cases[4].in_tribal_court and mc21_cases[4].county == the_court.address.county) }
       - family_cases0_court_name_number_county_state: |-
           % if len(mc21_cases) > 4:
           <% case = mc21_cases[4] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1706,12 +1724,16 @@ attachment:
       - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 4 and mc21_cases[4].included_custody_PT_order and mc21_cases[4].has_current_custody_PT_order }
 
       # Case 6
-      - family_cases1_court_same: ${ len(mc21_cases) > 5 and mc21_cases[5].state == "MI" and mc21_cases[5].county == the_court.address.county }
-      - family_cases1_court_other: ${ len(mc21_cases) > 5 and not (mc21_cases[5].state == "MI" and mc21_cases[5].county == the_court.address.county) }
+      - family_cases1_court_same: ${ len(mc21_cases) > 5 and mc21_cases[5].country == "US" and mc21_cases[5].state == "MI" and not mc21_cases[5].in_tribal_court and mc21_cases[5].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 5 and not (mc21_cases[5].country == "US" and mc21_cases[5].state == "MI" and not mc21_cases[5].in_tribal_court and mc21_cases[5].county == the_court.address.county) }
       - family_cases1_court_name_number_county_state: |-
           % if len(mc21_cases) > 5:
           <% case = mc21_cases[5] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1730,12 +1752,16 @@ attachment:
       - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 5 and mc21_cases[5].included_custody_PT_order and mc21_cases[5].has_current_custody_PT_order }
 
       # Case 7
-      - family_cases2_court_same: ${ len(mc21_cases) > 6 and mc21_cases[6].state == "MI" and mc21_cases[6].county == the_court.address.county }
-      - family_cases2_court_other: ${ len(mc21_cases) > 6 and not (mc21_cases[6].state == "MI" and mc21_cases[6].county == the_court.address.county) }
+      - family_cases2_court_same: ${ len(mc21_cases) > 6 and mc21_cases[6].country == "US" and mc21_cases[6].state == "MI" and not mc21_cases[6].in_tribal_court and mc21_cases[6].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 6 and not (mc21_cases[6].country == "US" and mc21_cases[6].state == "MI" and not mc21_cases[6].in_tribal_court and mc21_cases[6].county == the_court.address.county) }
       - family_cases2_court_name_number_county_state: |-
           % if len(mc21_cases) > 6:
           <% case = mc21_cases[6] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1754,12 +1780,16 @@ attachment:
       - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 6 and mc21_cases[6].included_custody_PT_order and mc21_cases[6].has_current_custody_PT_order }
 
       # Case 8
-      - family_cases3_court_same: ${ len(mc21_cases) > 7 and mc21_cases[7].state == "MI" and mc21_cases[7].county == the_court.address.county }
-      - family_cases3_court_other: ${ len(mc21_cases) > 7 and not (mc21_cases[7].state == "MI" and mc21_cases[7].county == the_court.address.county) }
+      - family_cases3_court_same: ${ len(mc21_cases) > 7 and mc21_cases[7].country == "US" and mc21_cases[7].state == "MI" and not mc21_cases[7].in_tribal_court and mc21_cases[7].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 7 and not (mc21_cases[7].country == "US" and mc21_cases[7].state == "MI" and not mc21_cases[7].in_tribal_court and mc21_cases[7].county == the_court.address.county) }
       - family_cases3_court_name_number_county_state: |-
           % if len(mc21_cases) > 7:
           <% case = mc21_cases[7] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1795,12 +1825,16 @@ attachment:
       - in_the_matter_of: ${ current_names_caption }
 
       # Case 9
-      - family_cases0_court_same: ${ len(mc21_cases) > 8 and mc21_cases[8].state == "MI" and mc21_cases[8].county == the_court.address.county }
-      - family_cases0_court_other: ${ len(mc21_cases) > 8 and not (mc21_cases[8].state == "MI" and mc21_cases[8].county == the_court.address.county) }
+      - family_cases0_court_same: ${ len(mc21_cases) > 8 and mc21_cases[8].country == "US" and mc21_cases[8].state == "MI" and not mc21_cases[8].in_tribal_court and mc21_cases[8].county == the_court.address.county }
+      - family_cases0_court_other: ${ len(mc21_cases) > 8 and not (mc21_cases[8].country == "US" and mc21_cases[8].state == "MI" and not mc21_cases[8].in_tribal_court and mc21_cases[8].county == the_court.address.county) }
       - family_cases0_court_name_number_county_state: |-
           % if len(mc21_cases) > 8:
           <% case = mc21_cases[8] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1819,12 +1853,16 @@ attachment:
       - family_cases0_effective_order_custody_pt: ${ len(mc21_cases) > 8 and mc21_cases[8].included_custody_PT_order and mc21_cases[8].has_current_custody_PT_order }
 
       # Case 10
-      - family_cases1_court_same: ${ len(mc21_cases) > 9 and mc21_cases[9].state == "MI" and mc21_cases[9].county == the_court.address.county }
-      - family_cases1_court_other: ${ len(mc21_cases) > 9 and not (mc21_cases[9].state == "MI" and mc21_cases[9].county == the_court.address.county) }
+      - family_cases1_court_same: ${ len(mc21_cases) > 9 and mc21_cases[9].country == "US" and mc21_cases[9].state == "MI" and not mc21_cases[9].in_tribal_court and mc21_cases[9].county == the_court.address.county }
+      - family_cases1_court_other: ${ len(mc21_cases) > 9 and not (mc21_cases[9].country == "US" and mc21_cases[9].state == "MI" and not mc21_cases[9].in_tribal_court and mc21_cases[9].county == the_court.address.county) }
       - family_cases1_court_name_number_county_state: |-
           % if len(mc21_cases) > 9:
           <% case = mc21_cases[9] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1843,12 +1881,16 @@ attachment:
       - family_cases1_effective_order_custody_pt: ${ len(mc21_cases) > 9 and mc21_cases[9].included_custody_PT_order and mc21_cases[9].has_current_custody_PT_order }
 
       # Case 11
-      - family_cases2_court_same: ${ len(mc21_cases) > 10 and mc21_cases[10].state == "MI" and mc21_cases[10].county == the_court.address.county }
-      - family_cases2_court_other: ${ len(mc21_cases) > 10 and not (mc21_cases[10].state == "MI" and mc21_cases[10].county == the_court.address.county) }
+      - family_cases2_court_same: ${ len(mc21_cases) > 10 and mc21_cases[10].country == "US" and mc21_cases[10].state == "MI" and not mc21_cases[10].in_tribal_court and mc21_cases[10].county == the_court.address.county }
+      - family_cases2_court_other: ${ len(mc21_cases) > 10 and not (mc21_cases[10].country == "US" and mc21_cases[10].state == "MI" and not mc21_cases[10].in_tribal_court and mc21_cases[10].county == the_court.address.county) }
       - family_cases2_court_name_number_county_state: |-
           % if len(mc21_cases) > 10:
           <% case = mc21_cases[10] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1867,12 +1909,16 @@ attachment:
       - family_cases2_effective_order_custody_pt: ${ len(mc21_cases) > 10 and mc21_cases[10].included_custody_PT_order and mc21_cases[10].has_current_custody_PT_order }
 
       # Case 12
-      - family_cases3_court_same: ${ len(mc21_cases) > 11 and mc21_cases[11].state == "MI" and mc21_cases[11].county == the_court.address.county }
-      - family_cases3_court_other: ${ len(mc21_cases) > 11 and not (mc21_cases[11].state == "MI" and mc21_cases[11].county == the_court.address.county) }
+      - family_cases3_court_same: ${ len(mc21_cases) > 11 and mc21_cases[11].country == "US" and mc21_cases[11].state == "MI" and not mc21_cases[11].in_tribal_court and mc21_cases[11].county == the_court.address.county }
+      - family_cases3_court_other: ${ len(mc21_cases) > 11 and not (mc21_cases[11].country == "US" and mc21_cases[11].state == "MI" and not mc21_cases[11].in_tribal_court and mc21_cases[11].county == the_court.address.county) }
       - family_cases3_court_name_number_county_state: |-
           % if len(mc21_cases) > 11:
           <% case = mc21_cases[11] %>
-          % if case.state != "MI":
+          % if case.country != "US":
+          ${ case.court }, ${ case.foreign_admin_unit }, ${ country_name(case.country) }
+          % elif case.in_tribal_court:
+          ${ case.court }, ${ state_name(case.state) }
+          % elif case.state != "MI":
           ${ case.court }, ${ case.county } County, ${ state_name(case.state) }
           % elif case.county != the_court.address.county:
           ${ court_list.get_court_info_by_2([case.county], ["circuit"], column_1="address_county", column_2="type", return_column="name") }, ${ case.county } County, MI
@@ -1903,7 +1949,7 @@ generic object: ALIndividual
 objects:
   - x.waiver_pc561: ALDocument.using(
       title=x.pc561_waiver_title,
-      filename=x.pc561_waiver_filename,
+      filename=x.pc561_waiver_title,
       enabled=True,
       has_addendum=True
       )
@@ -1938,7 +1984,7 @@ code: |
 generic object: ALIndividual
 attachment:
   - name: ${ x.pc561_waiver_title }
-    filename: ${ x.pc561_waiver_filename }
+    filename: ${ x.pc561_waiver_title }
     variable name: x.waiver_pc561[i]
     pdf template file: waiver_pc_561.pdf
     skip undefined: True
@@ -1971,7 +2017,7 @@ generic object: ALIndividual
 objects:
   - x.notice_of_hearing_pc562: ALDocument.using(
       title=x.pc562_notice_title,
-      filename=x.pc562_notice_filename,
+      filename=x.pc562_notice_title,
       has_addendum=True
       )
 ---
@@ -1998,7 +2044,7 @@ code: |
 generic object: ALIndividual
 attachment:
   - name: ${ x.pc562_notice_title }
-    filename: ${ x.pc562_notice_filename }
+    filename: ${ x.pc562_notice_title }
     variable name: x.notice_of_hearing_pc562[i]
     pdf template file: notice_of_hearing_pc562.pdf
     editable: False
@@ -2111,7 +2157,7 @@ attachments:
 objects:
   - order_following_hearing_pc52: ALDocument.using(
       title="Order Following Hearing on Petition to Change Name - PC 52",
-      filename="order_following_hearing_pc52",
+      filename="Order Following Hearing on Petition to Change Name - PC 52",
       has_addendum=True,
       enabled=True
       )
@@ -2131,7 +2177,7 @@ code: |
 ---
 attachment:
   - name: Order Following Hearing on Petition to Change Name - PC 52
-    filename: order_following_hearing_pc52
+    filename: Order Following Hearing on Petition to Change Name - PC 52
     variable name: order_following_hearing_pc52[i]
     pdf template file: order_following_hearing_pc52.pdf
     skip undefined: True
@@ -2145,7 +2191,7 @@ attachment:
       - trial_court_phone_number: ${ the_court.phone }
       - list_of_users_current_names_line_one: ${ current_names_caption_for_form }
       - people_with_criminal_records: >-
-          ${ comma_list([
+          ${ comma_and_list([
             "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
             for subject in ("petitioner", "spouse", "minor_child")
             if subject in people_with_criminal_records.true_values()
@@ -2194,7 +2240,7 @@ attachment:
       - trial_court_phone_number__1: ${ the_court.phone }
       - list_of_users_current_names_line_one__1: ${ current_names_caption_for_form }
       - people_with_criminal_records__1: >-
-          ${ comma_list([
+          ${ comma_and_list([
             "a minor child" if subject == "minor_child" else criminal_record_subject_labels[subject]
             for subject in ("petitioner", "spouse", "minor_child")
             if subject in people_with_criminal_records.true_values()
@@ -2238,7 +2284,7 @@ attachment:
 objects:
   - publication_notice_of_hearing_pc50: ALDocument.using(
       title="Publication of Notice of Hearing Regarding Petition for Name Change - PC 50",
-      filename="publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50",
+      filename="Publication of Notice of Hearing Regarding Petition for Name Change - PC 50",
       enabled=True,
       has_addendum=True
       )
@@ -2255,7 +2301,7 @@ code: |
 ---
 attachment:
   - name: Publication of Notice of Hearing Regarding Petition for Name Change - PC 50
-    filename: publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50
+    filename: Publication of Notice of Hearing Regarding Petition for Name Change - PC 50
     variable name: publication_notice_of_hearing_pc50[i]
     pdf template file: publication_of_notice_of_hearing_regarding_petition_for_name_change_pc50.pdf
     editable: False
@@ -2295,7 +2341,7 @@ attachment:
 objects:
   - publication_notice_of_hearing_noncustodial_parent_pc50c: ALDocument.using(
       title="Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c",
-      filename="publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c",
+      filename="Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c",
       has_addendum=True
       )
 ---
@@ -2310,7 +2356,7 @@ code: |
 ---
 attachment:
   - name: Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c
-    filename: publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c
+    filename: Publication of Notice of Hearing Regarding Petition for Name Change (Noncustodial Parent) - PC 50c
     variable name: publication_notice_of_hearing_noncustodial_parent_pc50c[i]
     pdf template file: publication_of_notice_of_hearing_regarding_petition_for_name_change_noncustodial_parent_pc50c.pdf
     editable: False
@@ -2332,7 +2378,7 @@ attachment:
 objects:
   - publication_notice_of_proceeding_pc50d: ALDocument.using(
       title="Publication of Notice of Proceeding for Name Change - PC 50d",
-      filename="publication_of_notice_of_proceeding_for_name_change_pc50d",
+      filename="Publication of Notice of Proceeding for Name Change - PC 50d",
       enabled=True,
       has_addendum=True
       )
@@ -2349,7 +2395,7 @@ code: |
 ---
 attachment:
   - name: Publication of Notice of Proceeding for Name Change - PC 50d
-    filename: publication_of_notice_of_proceeding_for_name_change_pc50d
+    filename: Publication of Notice of Proceeding for Name Change - PC 50d
     variable name: publication_notice_of_proceeding_pc50d[i]
     pdf template file: publication_of_notice_of_proceeding_for_name_change_pc50d.pdf
     editable: False
